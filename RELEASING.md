@@ -5,6 +5,7 @@
 - Write access to the repository
 - Ability to trigger GitHub Actions workflows
 - Access to publish to crates.io
+- Go (see [`.go-version`](.go-version)) and git, to build `pctx_checker`
 
 ## Release Workflow
 
@@ -20,7 +21,7 @@ Publish the Rust library crates first, so the binary release is built from the s
 make publish-crates
 ```
 
-This runs locally using `cargo-smart-release` to handle multi-crate dependencies.
+This runs locally using `cargo-smart-release` to handle multi-crate dependencies. It publishes them in dependency order: `pctx_checker` before `pctx_executor`, and `pctx_executor` before `pctx_code_mode`.
 
 #### 2. Prepare the Release
 
