@@ -16,6 +16,7 @@ pctx_checker = { version = "^0.1.0", path = "../pctx_checker" }
 pctx_registry = { version = "^0.1.4", path = "../pctx_registry" }
 thiserror = { workspace = true }
 boa_engine = { workspace = true }
+boa_runtime = { workspace = true }
 oxc = { workspace = true }
 tokio = { workspace = true, features = ["rt", "time", "sync"] }
 tracing = { workspace = true }

@@ -165,3 +165,27 @@ async fn a_promise_that_never_settles_fails_without_waiting_for_the_timeout() {
     assert!(result.stderr.contains("never settles"), "{}", result.stderr);
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
+
+#[tokio::test]
+async fn text_decoding_is_spec_compliant() {
+    let result = run(r#"
+  const invalid = new TextDecoder().decode(new Uint8Array([0x68, 0xff, 0x69]));
+  const utf16 = new TextDecoder("utf-16le").decode(new Uint8Array([72, 0, 105, 0]));
+  let unsupported = "";
+  try {
+    new TextDecoder("latin2");
+  } catch (e) {
+    unsupported = (e as Error).name;
+  }
+  const big = new TextEncoder().encode("a".repeat(4_000).repeat(4_000)).length;
+  return { invalid, utf16, unsupported, big };
+"#)
+    .await;
+    assert!(result.success, "{result:?}");
+    assert_eq!(
+        result.output,
+        Some(
+            json!({ "invalid": "h\u{FFFD}i", "utf16": "Hi", "unsupported": "RangeError", "big": 16_000_000 })
+        )
+    );
+}

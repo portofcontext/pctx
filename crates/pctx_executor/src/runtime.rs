@@ -223,6 +223,7 @@ fn install_prelude(ctx: &mut Context) -> JsResult<()> {
         )
         .build();
     ctx.register_global_property(js_string!("__ops"), ops, Attribute::all())?;
+    boa_runtime::text::register(None, ctx)?;
     ctx.eval(Source::from_bytes(PRELUDE))?;
     Ok(())
 }

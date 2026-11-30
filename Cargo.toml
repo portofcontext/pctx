@@ -46,6 +46,7 @@ indexmap = "2"
 
 # Script runtime
 boa_engine = "0.22"
+boa_runtime = { version = "0.22", default-features = false }
 oxc = { version = "0.156", features = ["transformer", "codegen", "semantic"] }
 
 
