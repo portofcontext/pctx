@@ -2,7 +2,7 @@
 //!
 //! A TypeScript code execution engine that enables AI agents to dynamically call tools through generated code.
 //! Code Mode converts tool schemas (like MCP tools) into TypeScript interfaces, executes LLM-generated code
-//! in a sandboxed Deno runtime, and bridges function calls back to your Rust callbacks.
+//! in a sandboxed JavaScript runtime, and bridges function calls back to your Rust callbacks.
 //!
 //! ## Quick Start
 //!

@@ -19,9 +19,9 @@ IMPORTANT RULES:
 - You MUST define a `run()` function
 - You MUST NOT call or export any functions from the root of the script, `run()` will be called automatically
 - ALWAYS batch multiple tool calls into ONE execute typescript call
-- Only listed tools are available to call via `invoke` - other common functions/modules like fetch(), fs, or other Node/Deno APIs are unavailable.
+- Only listed tools are available to call via `invoke` - other common functions/modules like fetch(), fs, or other Node APIs are unavailable.
 - Variables don't persist between executions
-- Code runs in an isolated Deno sandbox
+- Code runs in an isolated sandbox with no network, file system or imports
 
 TOKEN USAGE WARNING:
 - This tool could return LARGE responses if your code returns big objects
