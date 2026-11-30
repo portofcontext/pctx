@@ -6,11 +6,13 @@ on:
     paths:
       - "Cargo.toml"
       - "crates/**"
+      - ".go-version"
       - ".github/workflows/ci.yaml"
   pull_request:
     paths:
       - "Cargo.toml"
       - "crates/**"
+      - ".go-version"
       - ".github/workflows/ci.yaml"
   workflow_dispatch:
 
@@ -40,27 +42,25 @@ jobs:
   #     - uses: dtolnay/rust-toolchain@stable
   #       with:
   #         components: clippy
-  #     - uses: Swatinem/rust-cache@v2
+  #     - uses: actions/setup-go@v5
   #       with:
-  #         # Include V8 in the cache key since it's large and platform-specific
-  #         shared-key: "v8-build"
-  #     # Build first to ensure V8 is properly downloaded and cached
-  #     - name: Build project
-  #       run: cargo build --workspace --all-targets --locked
-  #       env:
-  #         # Ensure V8 downloads are retried on failure
-  #         V8_FROM_SOURCE: 0
-  #         RUSTY_V8_MIRROR: https://github.com/denoland/rusty_v8/releases/download
+  #         go-version-file: .go-version
+  #     - uses: Swatinem/rust-cache@v2
   #     - name: Run clippy
   #       run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
   test:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        # TODO macos-latest windows-latest
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      # The TypeScript repository pctx_checker clones has paths over the Windows limit.
+      - name: Enable long paths (Windows)
+        if: matrix.os == 'windows-latest'
+        run: git config --global core.longpaths true
+
       - uses: actions/checkout@v4
 
       # Install build essentials BEFORE freeing disk space to avoid removal
@@ -82,10 +82,23 @@ jobs:
           swap-storage: true
 
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install Go (builds the TypeScript checker in pctx_checker)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache: false
       - uses: Swatinem/rust-cache@v2
         with:
           # Clean up old cache entries to save space
           cache-on-failure: false
+
+      # The chocolatey installer doesn't refresh PATH in the current session.
+      - name: Install NASM (Windows, required by aws-lc-sys)
+        if: matrix.os == 'windows-latest'
+        run: |
+          choco install nasm -y
+          echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        shell: pwsh
 
       # Install build dependencies for libsqlite3-sys bindgen
       - name: Install build dependencies (Linux)
@@ -94,13 +107,5 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libclang-dev libc6-dev
 
-      # - name: Set Windows build jobs
-      #   if: matrix.os == 'windows-latest'
-      #   run: echo "CARGO_BUILD_JOBS=1" >> $GITHUB_ENV
-      #   shell: bash
-      # - name: Run tests (Windows)
-      #   if: matrix.os == 'windows-latest'
-      #   run: cargo test --workspace --locked -- --test-threads=1
-      - name: Run tests (Unix)
-        # if: matrix.os != 'windows-latest'
+      - name: Run tests
         run: cargo test --workspace --locked

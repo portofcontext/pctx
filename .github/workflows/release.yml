@@ -146,6 +146,12 @@ jobs:
       - name: Install dependencies
         run: |
           ${{ matrix.packages_install }}
+      # MANUALLY MAINTAINED: Install Go for pctx_checker's build script (version in .go-version)
+      - name: Install Go (builds the TypeScript checker in pctx_checker)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache: false
       # MANUALLY MAINTAINED: Install NASM for Windows builds (required by aws-lc-sys)
       # cargo-dist's chocolatey installer doesn't refresh PATH in the current session
       - name: Install NASM (Windows)

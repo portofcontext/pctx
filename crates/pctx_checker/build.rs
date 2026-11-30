@@ -1,7 +1,8 @@
 //! Builds the Go shim as a static C archive and links it.
 //!
 //! 1. Shallow-clone `microsoft/TypeScript` at `TYPESCRIPT_TAG` into `<workspace>/.tsgo-src/<tag>`
-//!    (skipped if present).
+//!    (skipped if present), so clean builds in this repository don't clone again. Outside the
+//!    repository, such as a build from crates.io, it clones into `$OUT_DIR` instead.
 //! 2. Copy `shim/main.go` into `tsc/internal/pctxshim/` — only `internal/` packages exist, so
 //!    the shim must live inside the module tree.
 //! 3. `go build -buildmode=c-archive` into `$OUT_DIR/libtsgo.a` and link it statically.
@@ -18,7 +19,13 @@ use std::{
 };
 
 fn run(cmd: &mut Command) {
-    let status = cmd.status().expect("spawn");
+    let program = cmd.get_program().to_string_lossy().into_owned();
+    let status = cmd.status().unwrap_or_else(|e| {
+        panic!(
+            "failed to run `{program}`: {e}. Building pctx_checker needs git and Go \
+             (the version in .go-version at the repository root, 1.26 or newer) on PATH"
+        )
+    });
     assert!(status.success(), "{cmd:?} failed");
 }
 
@@ -31,7 +38,13 @@ fn main() {
         .unwrap()
         .trim()
         .to_string();
-    let src = manifest.join("../../.tsgo-src").join(&tag);
+    let workspace = manifest.join("../..");
+    let src = if workspace.join("Cargo.toml").exists() && workspace.join(".git").exists() {
+        workspace.join(".tsgo-src")
+    } else {
+        out.join("tsgo-src")
+    }
+    .join(&tag);
     if !src.join("tsc/go.mod").exists() {
         run(Command::new("git")
             // Some TypeScript test files have paths over the Windows limit.
