@@ -4,7 +4,6 @@ use std::io::Write;
 
 use serde_json::Value;
 
-use super::serial;
 use crate::{ExecuteOptions, execute};
 
 const SECRET: &str = "pctx-sandbox-secret-3f9a1c";
@@ -60,7 +59,6 @@ fn assert_rejected(specifier: &str, output: &Value) {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_cannot_import_host_json_file() {
     let mut file = tempfile::Builder::new().suffix(".json").tempfile().unwrap();
@@ -71,7 +69,6 @@ async fn test_cannot_import_host_json_file() {
     assert_rejected(&specifier, &output);
 }
 
-#[serial]
 #[tokio::test]
 async fn test_cannot_import_host_js_file() {
     let mut file = tempfile::Builder::new().suffix(".js").tempfile().unwrap();
@@ -82,7 +79,6 @@ async fn test_cannot_import_host_js_file() {
     assert_rejected(&specifier, &output);
 }
 
-#[serial]
 #[tokio::test]
 async fn test_host_file_existence_is_not_observable() {
     let file = tempfile::Builder::new().suffix(".txt").tempfile().unwrap();
@@ -104,7 +100,6 @@ async fn test_host_file_existence_is_not_observable() {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_cannot_import_remote_or_inline_modules() {
     for specifier in [

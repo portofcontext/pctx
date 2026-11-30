@@ -44,6 +44,11 @@ url = "2"
 chrono = "0.4"
 indexmap = "2"
 
+# Script runtime
+boa_engine = "0.22"
+boa_runtime = { version = "0.22", default-features = false }
+oxc = { version = "0.156", features = ["transformer", "codegen", "semantic"] }
+
 
 [workspace.lints.rust]
 unreachable_pub = "warn"

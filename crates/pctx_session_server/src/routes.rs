@@ -4,8 +4,7 @@ use axum::{Json, extract::State, http::StatusCode};
 use pctx_code_mode::{
     CodeMode,
     model::{
-        CallbackConfig, ExecuteBashInput, ExecuteBashOutput, GetFunctionDetailsInput,
-        GetFunctionDetailsOutput, ListFunctionsOutput,
+        CallbackConfig, GetFunctionDetailsInput, GetFunctionDetailsOutput, ListFunctionsOutput,
     },
 };
 use tracing::{info, warn};
@@ -340,87 +339,4 @@ pub(crate) async fn register_servers<B: PctxSessionBackend>(
         registered: request.servers.len(),
         failed: vec![],
     }))
-}
-
-/// Execute a bash command
-#[utoipa::path(
-    post,
-    path = "/code-mode/execute-bash",
-    tag = "CodeMode",
-    params(
-        ("x-code-mode-session" = String, Header, description = "Current code mode session")
-    ),
-    request_body = ExecuteBashInput,
-    responses(
-        (status = 200, description = "Bash command executed successfully", body = ExecuteBashOutput),
-        (status = 404, description = "Session not found", body = ErrorData),
-        (status = 500, description = "Internal server error", body = ErrorData)
-    )
-)]
-pub(crate) async fn execute_bash<B: PctxSessionBackend>(
-    State(state): State<AppState<B>>,
-    CodeModeSession(session_id): CodeModeSession,
-    Json(request): Json<ExecuteBashInput>,
-) -> ApiResult<Json<ExecuteBashOutput>> {
-    info!(
-        session_id =? session_id,
-        command =? request.command,
-        "Executing bash command",
-    );
-
-    let code_mode = state
-        .backend
-        .get(session_id)
-        .await
-        .context("Failed getting code mode session")?
-        .ok_or(ApiError::new(
-            StatusCode::NOT_FOUND,
-            ErrorData {
-                code: ErrorCode::InvalidSession,
-                message: format!("Code mode session {session_id} does not exist"),
-                details: None,
-            },
-        ))?;
-
-    // Clone for the blocking task
-    let code_mode_clone = code_mode.clone();
-    let bash_command = request.command.clone();
-
-    // Execute bash command in blocking context
-    let output = tokio::task::spawn_blocking(move || -> Result<_, anyhow::Error> {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| anyhow::anyhow!("Failed to create runtime: {e}"))?;
-
-        rt.block_on(code_mode_clone.execute_bash(&bash_command))
-            .map_err(|e| anyhow::anyhow!("Execution error: {e}"))
-    })
-    .await;
-
-    let exec_output = match output {
-        Ok(Ok(result)) => result,
-        Ok(Err(e)) => {
-            return Err(ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorData {
-                    code: ErrorCode::Execution,
-                    message: format!("Bash execution failed: {e}"),
-                    details: None,
-                },
-            ));
-        }
-        Err(e) => {
-            return Err(ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorData {
-                    code: ErrorCode::Internal,
-                    message: format!("Task join failed: {e}"),
-                    details: None,
-                },
-            ));
-        }
-    };
-
-    Ok(Json(exec_output))
 }

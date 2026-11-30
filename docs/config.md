@@ -43,14 +43,13 @@ The `disclosure` field controls which set of code-mode tools are exposed to the 
 | Value          | Default | Description                                                                                       |
 | -------------- | ------- | ------------------------------------------------------------------------------------------------- |
 | `"catalog"`    | Yes     | Agent uses `list_tools` → `get_tool_details` → `execute_typescript` to discover and call tools    |
-| `"filesystem"` | No      | Agent uses `execute_bash` → `execute_typescript`; tool details are read from the filesystem       |
 | `"sidecar"`    | No      | Upstream tool descriptions are surfaced directly; agent calls `execute_typescript` to invoke them |
 
 **Example:**
 
 ```json
 {
-  "disclosure": "filesystem"
+  "disclosure": "sidecar"
 }
 ```
 

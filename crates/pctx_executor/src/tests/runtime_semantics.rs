@@ -1,8 +1,8 @@
-//! Guards for runtime semantics that depend on `deno_core` / V8 internals.
+//! Guards for runtime semantics that depend on the engine and the job executor.
 //!
-//! These pin down behavior that an upgrade of the Deno stack could silently
-//! change: async op scheduling (tool calls and timers), event loop draining,
-//! error propagation, and the ICU / Temporal / WebAssembly builtins.
+//! These pin down behavior that an engine upgrade could silently change: async
+//! op scheduling (tool calls and timers), event loop draining, error
+//! propagation, runtime limits and the Temporal builtin.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -10,7 +10,6 @@ use std::time::Duration;
 use pctx_registry::PctxRegistry;
 use serde_json::{Value, json};
 
-use super::serial;
 use crate::{ExecuteOptions, ExecuteResult, execute};
 
 type CallLog = Arc<Mutex<Vec<String>>>;
@@ -87,7 +86,6 @@ fn assert_ok(result: &ExecuteResult) {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_tool_call_resolves_after_microtasks() {
     let log = CallLog::default();
@@ -122,7 +120,6 @@ export default await test();
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_parallel_tool_calls_run_concurrently() {
     let log = CallLog::default();
@@ -164,7 +161,6 @@ export default await test();
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_sequential_tool_calls_do_not_overlap() {
     let log = CallLog::default();
@@ -194,7 +190,6 @@ export default await test();
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_tool_errors_are_catchable_rejections() {
     let log = CallLog::default();
@@ -234,7 +229,6 @@ export default await test();
     assert_eq!(output["winner"], json!({ "tag": "fast" }));
 }
 
-#[serial]
 #[tokio::test]
 async fn test_uncaught_tool_error_fails_execution() {
     let log = CallLog::default();
@@ -258,7 +252,6 @@ export default await test();
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_timer_ordering() {
     let log = CallLog::default();
@@ -290,7 +283,6 @@ export default await test();
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_set_interval_and_clear() {
     let log = CallLog::default();
@@ -319,7 +311,6 @@ export default await test();
     assert_eq!(result.output, Some(json!(5)));
 }
 
-#[serial]
 #[tokio::test]
 async fn test_event_loop_drains_work_scheduled_after_export() {
     let log = CallLog::default();
@@ -347,7 +338,6 @@ export default 1;
     assert_eq!(log.lock().unwrap().clone(), vec!["start:late", "end:late"]);
 }
 
-#[serial]
 #[tokio::test]
 async fn test_unhandled_rejection_fails_execution() {
     let log = CallLog::default();
@@ -365,7 +355,6 @@ export default 1;
     assert!(error.message.contains("boom"), "{}", error.message);
 }
 
-#[serial]
 #[tokio::test]
 async fn test_runtime_error_includes_stack() {
     let log = CallLog::default();
@@ -390,65 +379,29 @@ outer();
     assert!(error.message.contains("at outer"), "{}", error.message);
 }
 
-#[serial]
+/// Boa's recursion limit stops the run; unlike a `RangeError` it can't be caught.
 #[tokio::test]
-async fn test_stack_overflow_is_catchable() {
+async fn test_unbounded_recursion_is_stopped() {
     let log = CallLog::default();
     let result = run(
         r"
 function recurse(n: number): number { return recurse(n + 1) + 1; }
 let msg = '';
-try { recurse(0); } catch (e) { msg = (e as Error).constructor.name + ': ' + (e as Error).message; }
+try { recurse(0); } catch (e) { msg = 'caught'; }
 export default msg;
 ",
         &log,
     )
     .await;
 
-    assert_ok(&result);
+    assert!(!result.success);
+    let error = result.runtime_error.expect("should have runtime error");
     assert_eq!(
-        result.output,
-        Some(json!("RangeError: Maximum call stack size exceeded"))
+        error.message,
+        "Execution exceeded the recursion limit and was stopped"
     );
 }
 
-#[serial]
-#[tokio::test]
-async fn test_intl_uses_bundled_icu_data() {
-    let log = CallLog::default();
-    let result = run(
-        r#"
-const d = new Date(Date.UTC(2026, 9, 5, 12));
-export default {
-    nyHour: new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hour12: false }).format(d),
-    tokyoHour: new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", hour: "numeric", hour12: false }).format(d),
-    plural: new Intl.PluralRules("ar").select(3),
-    relative: new Intl.RelativeTimeFormat("fr").format(-2, "day"),
-    sorted: ["ä", "a", "z"].sort(new Intl.Collator("de").compare),
-    turkishUpper: "i".toLocaleUpperCase("tr"),
-    japaneseEra: new Intl.DateTimeFormat("ja-JP-u-ca-japanese", { era: "long", year: "numeric", timeZone: "UTC" }).format(d),
-};
-"#,
-        &log,
-    )
-    .await;
-
-    assert_ok(&result);
-    assert_eq!(
-        result.output,
-        Some(json!({
-            "nyHour": "08",
-            "tokyoHour": "21",
-            "plural": "few",
-            "relative": "il y a 2 jours",
-            "sorted": ["a", "ä", "z"],
-            "turkishUpper": "İ",
-            "japaneseEra": "令和8年",
-        }))
-    );
-}
-
-#[serial]
 #[tokio::test]
 async fn test_temporal_available() {
     let log = CallLog::default();
@@ -478,38 +431,8 @@ export default {
     );
 }
 
-/// Async WebAssembly compilation relies on V8 platform tasks being pumped by
-/// the event loop.
-#[serial]
-#[tokio::test]
-async fn test_webassembly_sync_and_async() {
-    let log = CallLog::default();
-    let result = run(
-        r"
-// (module (func (export \x22add\x22) (param i32 i32) (result i32) local.get 0 local.get 1 i32.add))
-const bytes = new Uint8Array([0,97,115,109,1,0,0,0,1,7,1,96,2,127,127,1,127,3,2,1,0,7,7,1,3,97,100,100,0,0,10,9,1,7,0,32,0,32,1,106,11]);
-async function test() {
-    const W = (globalThis as any).WebAssembly;
-    const sync = new W.Instance(new W.Module(bytes)).exports.add(2, 3);
-    const { instance } = await W.instantiate(bytes);
-    const compiled = await W.compile(bytes);
-    return { sync, instantiate: instance.exports.add(4, 5), compile: new W.Instance(compiled).exports.add(1, 1) };
-}
-export default await test();
-",
-        &log,
-    )
-    .await;
-
-    assert_ok(&result);
-    assert_eq!(
-        result.output,
-        Some(json!({ "sync": 5, "instantiate": 9, "compile": 2 }))
-    );
-}
-
-/// Like `concurrent_v8_stress`, but each execution also exercises async ops
-/// (tool calls, timers) and async WebAssembly compilation.
+/// Like `concurrent_execute`, but each execution also exercises async ops
+/// (tool calls, timers).
 #[test]
 fn test_concurrent_executions_with_async_ops() {
     let handles: Vec<_> = (0..4)
@@ -524,15 +447,13 @@ fn test_concurrent_executions_with_async_ops() {
                         let log = CallLog::default();
                         let code = format!(
                             r#"
-const bytes = new Uint8Array([0,97,115,109,1,0,0,0,1,7,1,96,2,127,127,1,127,3,2,1,0,7,7,1,3,97,100,100,0,0,10,9,1,7,0,32,0,32,1,106,11]);
 async function test() {{
-    const {{ instance }} = await (globalThis as any).WebAssembly.instantiate(bytes);
     await new Promise((r) => setTimeout(r, 5));
     const [a, b] = await Promise.all([
         invokeInternal({{ name: "probe.slow", arguments: {{ tag: "{i}-{j}", ms: 10 }} }}),
         invokeInternal({{ name: "probe.sync", arguments: {{ tag: "{i}-{j}" }} }}),
     ]);
-    return {{ sum: instance.exports.add({i}, {j}), a, b }};
+    return {{ sum: {i} + {j}, a, b }};
 }}
 export default await test();
 "#
