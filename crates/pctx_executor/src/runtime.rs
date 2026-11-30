@@ -223,7 +223,11 @@ fn install_prelude(ctx: &mut Context) -> JsResult<()> {
         )
         .build();
     ctx.register_global_property(js_string!("__ops"), ops, Attribute::all())?;
+    // Register boa_runtime modules one by one. Never call `boa_runtime::register`: it
+    // installs every extension, including `process` (host environment) and `fetch`.
     boa_runtime::text::register(None, ctx)?;
+    boa_runtime::base64::register(None, ctx)?;
+    boa_runtime::clone::register(None, ctx)?;
     ctx.eval(Source::from_bytes(PRELUDE))?;
     Ok(())
 }
