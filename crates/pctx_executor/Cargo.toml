@@ -12,35 +12,17 @@ categories = ["development-tools"]
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
-deno_core = { workspace = true }
-deno_resolver = { workspace = true }
-node_resolver = { workspace = true }
-sys_traits = { workspace = true }
-pctx_deno_transpiler = { version = "^0.2.0", path = "../pctx_deno_transpiler" }
-pctx_code_execution_runtime = { version = "^0.3.1", path = "../pctx_code_execution_runtime" }
+pctx_checker = { version = "^0.1.0", path = "../pctx_checker" }
 pctx_registry = { version = "^0.1.4", path = "../pctx_registry" }
-pctx_type_check_runtime = { version = "^0.2.1", path = "../pctx_type_check_runtime" }
-tempfile = "3"
-regex = "1"
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["time"] }
-tracing = { workspace = true }
-futures = "0.3"
-
-[target.'cfg(windows)'.dependencies]
-# Need version 0.59 to match deno_subprocess_windows transitive dependency
-# and ensure the feature is enabled for it as well
-windows-sys = { version = "0.59", features = [
-    "Win32_System_SystemInformation",
-    "Win32_Networking_WinSock",
-] }
 
 [dev-dependencies]
 rustls = { version = "0.23", default-features = false, features = [
     "aws-lc-rs",
 ] }
-tokio = { workspace = true, features = ["rt", "macros"] }
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
 serial_test = "3"
+tempfile = "3"
 url = { workspace = true }
 
 [lints]

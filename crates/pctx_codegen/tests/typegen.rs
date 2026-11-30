@@ -1,5 +1,5 @@
+use pctx_checker::check;
 use pctx_codegen::{RootSchema, case::Case};
-use pctx_type_check_runtime::type_check;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -37,10 +37,10 @@ async fn run_typegen_test(test_name: &str, test: TypegenTest) {
             val = valid.value
         ));
 
-        let check_res = type_check(&typed_code).expect("failed typecheck");
+        let check_res = check(&typed_code, &[]).expect("failed typecheck");
 
         assert!(
-            check_res.success,
+            check_res.is_empty(),
             "valid test case id `{}` failed typecheck: {check_res:?}",
             valid.id
         );
@@ -53,10 +53,10 @@ async fn run_typegen_test(test_name: &str, test: TypegenTest) {
             val = invalid.value
         ));
 
-        let check_res = type_check(&typed_code).expect("failed typecheck");
+        let check_res = check(&typed_code, &[]).expect("failed typecheck");
 
         assert!(
-            !check_res.success,
+            !check_res.is_empty(),
             "invalid test case id `{}` succeeded typecheck (it should fail): {check_res:?}",
             invalid.id
         );

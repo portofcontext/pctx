@@ -44,13 +44,6 @@ url = "2"
 chrono = "0.4"
 indexmap = "2"
 
-# Deno runtime
-deno_core = { version = "0.412", features = ["include_icu_data"] }
-deno_ast = "0.53.3"
-deno_error = "=0.7.1"
-deno_resolver = "0.90"
-node_resolver = "0.97"
-sys_traits = "0.1"
 
 [workspace.lints.rust]
 unreachable_pub = "warn"

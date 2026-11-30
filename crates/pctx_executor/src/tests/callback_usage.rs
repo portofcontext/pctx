@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pctx_code_execution_runtime::PctxRegistry;
+use pctx_registry::PctxRegistry;
 use serde::Deserialize;
 use serde_json::json;
 
