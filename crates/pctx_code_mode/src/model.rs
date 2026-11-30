@@ -111,14 +111,6 @@ pub struct FunctionDetails {
 
 // -------------- Execute --------------
 
-#[allow(clippy::doc_markdown)]
-#[derive(Debug, Default, Serialize, Deserialize, schemars::JsonSchema, ToSchema)]
-#[serde(default)]
-pub struct ExecuteBashInput {
-    /// Bash command to execute
-    pub command: String,
-}
-
 #[deprecated(note = "Use `ExecuteTypescriptInput` instead")]
 pub type ExecuteInput = ExecuteTypescriptInput;
 
@@ -138,26 +130,6 @@ pub struct ExecuteTypescriptInput {
     /// The sandbox automatically calls run() and exports the result.
     ///
     pub code: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema, ToSchema)]
-pub struct ExecuteBashOutput {
-    /// Exit code of the bash command
-    pub exit_code: i64,
-    /// Standard output of executed bash command
-    pub stdout: String,
-    /// Standard error of executed bash command
-    pub stderr: String,
-}
-
-impl Display for ExecuteBashOutput {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "Exit Code: {}\n\n# STDOUT\n{}\n\n# STDERR\n{}",
-            &self.exit_code, &self.stdout, &self.stderr
-        )
-    }
 }
 
 #[deprecated(note = "Use `ExecuteTypescriptOutput` instead")]

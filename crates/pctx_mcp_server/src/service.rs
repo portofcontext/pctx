@@ -7,7 +7,7 @@ use pctx_code_mode::{
     CodeMode,
     config::{Config, ToolDisclosure},
     descriptions,
-    model::{ExecuteBashInput, ExecuteTypescriptInput, GetFunctionDetailsInput},
+    model::{ExecuteTypescriptInput, GetFunctionDetailsInput},
     registry::{McpConnectionPool, PctxRegistry, RegistryAction},
 };
 use rmcp::{
@@ -170,49 +170,6 @@ impl PctxMcpService {
         let details = self.code_mode.get_function_details(input);
 
         Ok(CallToolResult::success(vec![Content::text(details.code)]))
-    }
-
-    #[tool(title = "Execute Bash")]
-    async fn execute_bash(
-        &self,
-        Parameters(input): Parameters<ExecuteBashInput>,
-    ) -> McpResult<CallToolResult> {
-        // Capture current tracing context to propagate to spawned thread
-        let current_span = tracing::Span::current();
-
-        let code_mode = self.code_mode.clone();
-        let command = input.command;
-
-        let execution_output = tokio::task::spawn_blocking(move || -> Result<_, anyhow::Error> {
-            // Enter the captured span context in the new thread
-            let _guard = current_span.enter();
-
-            // Create a new current-thread runtime for Deno ops that use deno_unsync
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| anyhow::anyhow!("Failed to create runtime: {e}"))?;
-
-            rt.block_on(async {
-                code_mode
-                    .execute_bash(&command)
-                    .await
-                    .map_err(|e| anyhow::anyhow!("Execution error: {e}"))
-            })
-        })
-        .await
-        .map_err(|e| {
-            error!("Task join failed: {e}");
-            rmcp::ErrorData::internal_error(format!("Task join failed: {e}"), None)
-        })?
-        .map_err(|e| {
-            error!("Sandbox execution error: {e}");
-            rmcp::ErrorData::internal_error(format!("Execution failed: {e}"), None)
-        })?;
-
-        Ok(CallToolResult::success(vec![Content::text(
-            execution_output.to_string(),
-        )]))
     }
 
     #[tool(title = "Execute Typescript Code")]
@@ -423,15 +380,6 @@ impl ToolOverride {
             Self {
                 enabled: matches!(disclosure, ToolDisclosure::Catalog),
                 description: descriptions::tools::GET_FUNCTION_DETAILS.into(),
-            },
-        );
-
-        // fs only
-        overrides.insert(
-            "execute_bash".into(),
-            Self {
-                enabled: matches!(disclosure, ToolDisclosure::Filesystem),
-                description: descriptions::tools::EXECUTE_BASH.into(),
             },
         );
 

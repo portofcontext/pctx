@@ -25,7 +25,7 @@ fn test_concurrent_execute_stress() {
                             result.diagnostics
                         );
                     }
-                })
+                });
             })
         })
         .collect();
