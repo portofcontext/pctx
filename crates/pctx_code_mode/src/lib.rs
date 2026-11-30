@@ -204,7 +204,7 @@ pub enum Error {
     #[error("Registry error: {0}")]
     Registry(#[from] registry::RegistryError),
     #[error("Execution error: {0:?}")]
-    Execution(#[from] pctx_executor::DenoExecutorError),
+    Execution(#[from] pctx_executor::ExecutorError),
     #[error("Error: {0}")]
     Message(String),
 }

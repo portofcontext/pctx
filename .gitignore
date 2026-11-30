@@ -33,3 +33,6 @@ pctx-py/docs/_static/
 pctx-py/docs/_templates/
 
 target/
+
+# TypeScript source cloned by pctx_checker/build.rs
+.tsgo-src/

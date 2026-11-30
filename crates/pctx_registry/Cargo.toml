@@ -16,7 +16,6 @@ tracing = { workspace = true }
 thiserror = { workspace = true }
 rmcp = { workspace = true }
 tokio = { workspace = true }
-deno_error = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]

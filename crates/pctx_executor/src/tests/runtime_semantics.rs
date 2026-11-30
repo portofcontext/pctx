@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use pctx_code_execution_runtime::PctxRegistry;
+use pctx_registry::PctxRegistry;
 use serde_json::{Value, json};
 
 use super::serial;
