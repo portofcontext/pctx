@@ -1,4 +1,3 @@
-use super::serial;
 use crate::{ExecuteOptions, execute};
 use serde_json::json;
 use std::time::Duration;
@@ -8,14 +7,14 @@ fn one_second() -> ExecuteOptions {
 }
 
 #[tokio::test]
-#[serial]
 async fn a_busy_loop_is_stopped_and_the_next_run_works() {
     let result = execute("while (true) {}", one_second())
         .await
-        .expect("executor should report the timeout as a failed run");
+        .expect("executor should report the stop as a failed run");
     assert!(!result.success);
+    // The loop iteration limit usually trips first; in slow (debug) builds the timeout can.
     assert!(
-        result.stderr.contains("exceeded 1s"),
+        result.stderr.contains("loop iteration limit") || result.stderr.contains("exceeded 1s"),
         "stderr: {}",
         result.stderr
     );
@@ -27,7 +26,6 @@ async fn a_busy_loop_is_stopped_and_the_next_run_works() {
 }
 
 #[tokio::test]
-#[serial]
 async fn a_run_waiting_forever_is_stopped() {
     let code = r"
 async function test() {
@@ -44,4 +42,24 @@ export default await test();
         "stderr: {}",
         result.stderr
     );
+}
+
+/// Boa reports the loop limit differently before and after a module's first `await`; both
+/// must read as a loop limit error.
+#[tokio::test]
+async fn the_loop_limit_is_reported_before_and_after_await() {
+    for code in [
+        "while (true) {}\nexport default await Promise.resolve(1);",
+        "async function f() {\n    await 1;\n    while (true) {}\n}\nexport default await f();",
+    ] {
+        let result = execute(code, ExecuteOptions::new())
+            .await
+            .expect("executor should report the stop as a failed run");
+        assert!(!result.success, "{code}");
+        assert!(
+            result.stderr.contains("loop iteration limit"),
+            "{code}: {}",
+            result.stderr
+        );
+    }
 }

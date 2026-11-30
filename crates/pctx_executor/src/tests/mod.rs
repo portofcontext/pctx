@@ -1,9 +1,5 @@
 use std::sync::Once;
 
-// Re-export serial_test for use in test modules
-// Tests must run serially to avoid V8 isolate initialization race conditions
-pub(crate) use serial_test::serial;
-
 static INIT_CRYPTO: Once = Once::new();
 
 /// Initialize rustls crypto provider for tests that use network operations
@@ -15,14 +11,14 @@ pub(crate) fn init_rustls_crypto() {
 }
 
 mod callback_usage;
-mod concurrent_v8_stress;
+mod concurrent_execute;
 mod default_export_capture;
 mod diagnostic_filtering;
-mod just_bash;
 mod mcp_client_usage;
 mod module_loading;
 mod output_capture;
 mod runtime_execution;
+mod runtime_globals;
 mod runtime_semantics;
 mod timeout;
 mod type_checking;

@@ -4,10 +4,8 @@ use pctx_registry::PctxRegistry;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::serial;
 use crate::{ExecuteOptions, execute};
 
-#[serial]
 #[tokio::test]
 async fn test_execute_with_callbacks() {
     let registry = PctxRegistry::default();
@@ -61,7 +59,6 @@ export default await test();
     assert!(result.diagnostics.is_empty(), "Should have no type errors");
 }
 
-#[serial]
 #[tokio::test]
 async fn test_execute_with_async_callbacks() {
     let registry = PctxRegistry::default();

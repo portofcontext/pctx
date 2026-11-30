@@ -1,16 +1,12 @@
-//! Stress test for concurrent V8 isolate usage.
-//!
-//! Deliberately does NOT use #[serial] — the goal is to reproduce the
-//! V8 vector-out-of-bounds crash that occurs when type_check and
-//! execute_code create JsRuntimes on different OS threads simultaneously.
+//! Concurrent `execute` calls from several OS threads: each run has its own
+//! Boa context, and the checker is called from all threads at once.
 
 use crate::{ExecuteOptions, execute};
 
 #[test]
 fn test_concurrent_execute_stress() {
     // Mirror the production pattern: multiple OS threads each with their own
-    // single-threaded tokio runtime, calling execute() (type_check + execute_code)
-    // concurrently. This creates overlapping V8 isolates without serialization.
+    // single-threaded tokio runtime, calling execute() concurrently.
     let handles: Vec<_> = (0..4)
         .map(|i| {
             std::thread::spawn(move || {

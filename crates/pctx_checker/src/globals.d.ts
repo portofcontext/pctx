@@ -6,6 +6,7 @@ declare function setTimeout(callback: (...args: any[]) => void, delay?: number, 
 declare function clearTimeout(id?: number): void;
 declare function setInterval(callback: (...args: any[]) => void, delay?: number, ...args: any[]): number;
 declare function clearInterval(id?: number): void;
+declare function queueMicrotask(callback: () => void): void;
 
 interface Console {
   log(...data: any[]): void;

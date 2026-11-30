@@ -125,15 +125,15 @@ async fn test_exec_code_syntax_err() {
     assert_eq!(response["result"]["success"], false);
     let stderr = response["result"]["stderr"].as_str().unwrap();
 
-    // Should show line 3 where the error is
+    // Should show the exact error location
     assert!(
-        stderr.contains("3:19"),
-        "Should show exact error location (line 3, col 19): {stderr}"
+        stderr.contains("Line 3, Column 13"),
+        "Should show exact error location (line 3, col 13): {stderr}"
     );
 
     // Should show the error message
     assert!(
-        stderr.contains("Expected"),
+        stderr.contains("Unexpected keyword or identifier"),
         "Should show the error message: {stderr}"
     );
 }
@@ -444,7 +444,7 @@ async fn test_exec_large_output_truncates_and_sends() {
         .await;
 
     // Return a ~20 MiB string directly, over the 15 MiB response limit.
-    let code = r#"async function run() { return "A".repeat(20 * 1024 * 1024); }"#;
+    let code = r#"async function run() { return "A".repeat(1024 * 1024).repeat(20); }"#;
 
     ws.send_json(&json!({
         "jsonrpc": "2.0",
