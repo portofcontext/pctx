@@ -62,6 +62,40 @@ await internal.processOrder({ orderId: "123" });
 await internal.sendNotification({ type: "email" });
 ```
 
+## Example: Floo
+
+Floo lets agents build and run production web apps: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP. Its MCP server is remote, so you can register it as an upstream server and call its tools through Code Mode like any other namespace.
+
+Register it with the CLI, passing your Floo API key as a bearer token through the secret string syntax:
+
+```bash
+export FLOO_KEY="your-floo-api-key"
+pctx code-mode add floo https://api.getfloo.com/mcp --bearer '${env:FLOO_KEY}'
+```
+
+The equivalent `pctx.json` entry, modeled on the Stripe entry in the [Configuration docs](config.md):
+
+```json
+{
+  "name": "floo",
+  "url": "https://api.getfloo.com/mcp",
+  "auth": {
+    "type": "bearer",
+    "token": "${env:FLOO_KEY}"
+  }
+}
+```
+
+Once PCTX is running, Floo tools are available under the `floo` namespace in `execute_typescript` code:
+
+```typescript
+// List the apps in your Floo organizations
+const apps = await floo.listApps({});
+console.log(`Found ${apps.length} apps`);
+```
+
+See the Floo MCP guide at https://getfloo.com/docs/guides/mcp for the full tool list and OAuth sign-in.
+
 ## Authentication Management
 
 PCTX handles authentication separately for each server. See [Configuration docs](config.md) for details.

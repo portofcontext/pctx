@@ -618,6 +618,14 @@ You can use plain text values, but this is not recommended for production:
       }
     },
     {
+      "name": "floo",
+      "url": "https://api.getfloo.com/mcp",
+      "auth": {
+        "type": "bearer",
+        "token": "${env:FLOO_KEY}"
+      }
+    },
+    {
       "name": "gdrive",
       "url": "https://mcp.gdrive.example.com",
       "auth": {
