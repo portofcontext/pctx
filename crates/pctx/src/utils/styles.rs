@@ -3,7 +3,7 @@ use crate::utils::{CHECK, MARK};
 
 #[allow(dead_code)]
 pub(crate) mod color {
-    use anstyle::*;
+    use anstyle::{AnsiColor, Effects, Style};
 
     pub(crate) const NOP: Style = Style::new();
     pub(crate) const GREEN_BOLD: Style = AnsiColor::BrightGreen.on_default().effects(Effects::BOLD);

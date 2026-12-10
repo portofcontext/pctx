@@ -146,7 +146,7 @@ pub struct PctxMcpServer {
 impl PctxMcpServer {
     pub fn new(cfg: &pctx_code_mode::config::Config, code_mode: pctx_code_mode::CodeMode) -> Self {
         Self {
-            service: PctxMcpService::new(&cfg, code_mode),
+            service: PctxMcpService::new(cfg, code_mode),
             banner: true,
             host: "127.0.0.1".into(),
             port: 8080,
@@ -155,26 +155,31 @@ impl PctxMcpServer {
         }
     }
 
+    #[must_use]
     pub fn with_banner(mut self, banner: bool) -> Self {
         self.banner = banner;
         self
     }
 
+    #[must_use]
     pub fn with_http_host(mut self, host: &str) -> Self {
         self.host = host.into();
         self
     }
 
+    #[must_use]
     pub fn with_http_port(mut self, port: u16) -> Self {
         self.port = port;
         self
     }
 
+    #[must_use]
     pub fn with_http_stateful(mut self, stateful: bool) -> Self {
         self.stateful_mode = stateful;
         self
     }
 
+    #[must_use]
     pub fn with_stdio(mut self, stdio: bool) -> Self {
         let global_session = if stdio {
             Some(uuid::Uuid::new_v4())
@@ -281,7 +286,7 @@ impl PctxMcpServer {
                 )),
         );
         let tcp_listener =
-            tokio::net::TcpListener::bind(format!("{}:{}", &self.host, self.port)).await?;
+            tokio::net::TcpListener::bind(format!("{}:{}", self.host, self.port)).await?;
 
         let _ = axum::serve(tcp_listener, router)
             .with_graceful_shutdown(shutdown_signal)

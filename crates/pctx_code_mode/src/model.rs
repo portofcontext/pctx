@@ -172,8 +172,8 @@ impl ExecuteTypescriptOutput {
             success = self.success,
             return_val = serde_json::to_string_pretty(&self.output)
                 .unwrap_or(json!(&self.output).to_string()),
-            stdout = &self.stdout,
-            stderr = &self.stderr,
+            stdout = self.stdout,
+            stderr = self.stderr,
         )
     }
 }
@@ -201,7 +201,7 @@ impl CallbackConfig {
                 .as_ref()
                 .map(|n| format!("{n}__"))
                 .unwrap_or_default(),
-            &self.name
+            self.name
         )
     }
 }

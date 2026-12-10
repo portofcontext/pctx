@@ -26,7 +26,7 @@ impl RefSchemaType {
             .cloned()
             .ok_or(crate::CodegenError::TypeGen(format!(
                 "Failed following JSON schema reference, `#/$defs/{}` does not exist",
-                &self.ref_key
+                self.ref_key
             )))
     }
 

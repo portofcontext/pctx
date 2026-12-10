@@ -32,7 +32,7 @@ pub struct McpToolId {
 }
 impl McpToolId {
     pub fn id(&self) -> String {
-        format!("{}__{}", &self.sever_name, self.tool_name)
+        format!("{}__{}", self.sever_name, self.tool_name)
     }
 }
 
@@ -89,6 +89,7 @@ impl PctxRegistry {
     ///
     /// Use this to share a session-scoped pool across multiple registries so
     /// that upstream connections survive across `execute_typescript` calls.
+    #[must_use]
     pub fn with_pool(mut self, pool: Arc<McpConnectionPool>) -> Self {
         self.connection_pool = pool;
         self
@@ -111,6 +112,10 @@ impl PctxRegistry {
     /// before the first tool call arrives. Failures are logged as warnings
     /// rather than returned as errors so that a single unreachable server does
     /// not block the others from warming up.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RegistryError::Config`] if the server registry lock is poisoned.
     pub async fn prewarm_pool(&self) -> Result<(), RegistryError> {
         let server_configs = self
             .servers
@@ -126,12 +131,18 @@ impl PctxRegistry {
             match self.connection_pool.get_or_connect(server).await {
                 Ok(_) => debug!("pool: pre-warmed connection to \"{}\"", &server.name),
                 Err(e) => warn!("pool: pre-warm failed for \"{}\": {e}", &server.name),
-            };
+            }
         }
 
         Ok(())
     }
 
+    /// Registers an MCP server and its tools.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RegistryError::Config`] if a registry lock is poisoned or a server with the same
+    /// name is already registered.
     pub fn add_mcp(&self, tool_names: &[String], cfg: ServerConfig) -> Result<(), RegistryError> {
         // confirm unique server name
         let mut servers = self.servers.write().map_err(|e| {
@@ -148,7 +159,7 @@ impl PctxRegistry {
 
         // confirm unique MCP tool ids
         let to_add: Vec<McpToolId> = tool_names
-            .into_iter()
+            .iter()
             .map(|n| McpToolId {
                 sever_name: cfg.name.clone(),
                 tool_name: n.clone(),
@@ -170,7 +181,7 @@ impl PctxRegistry {
                 }
             })
             .collect();
-        if servers.contains_key(&cfg.name) {
+        if !already_exists.is_empty() {
             return Err(RegistryError::Config(format!(
                 "Registry action(s) with id(s) {already_exists:?} are already registered, you cannot register two registry actions with the same id",
             )));
@@ -183,6 +194,12 @@ impl PctxRegistry {
         Ok(())
     }
 
+    /// Registers a callback under `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RegistryError::Config`] if the action registry lock is poisoned or an action with
+    /// the same id is already registered.
     pub fn add_callback(&self, id: &str, callback: CallbackFn) -> Result<(), RegistryError> {
         let mut actions = self.actions.write().map_err(|e| {
             RegistryError::Config(format!(
@@ -302,7 +319,7 @@ impl PctxRegistry {
                         .get(&mcp_id.sever_name)
                         .ok_or(RegistryError::ToolCall(format!(
                             "MCP server with name \"{}\" does not exist",
-                            &mcp_id.sever_name
+                            mcp_id.sever_name
                         )))?
                         .clone()
                 };
@@ -327,7 +344,7 @@ impl PctxRegistry {
                         err
                     })?;
 
-                let mut params = CallToolRequestParams::new(mcp_id.tool_name.to_string());
+                let mut params = CallToolRequestParams::new(mcp_id.tool_name.clone());
                 if let Some(args) = args {
                     params = params.with_arguments(args);
                 }
@@ -470,8 +487,8 @@ impl std::fmt::Display for PctxRegistry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let actions = self.actions.read();
         let servers = self.servers.read();
-        let action_count = actions.as_ref().map(|a| a.len()).unwrap_or(0);
-        let server_count = servers.as_ref().map(|s| s.len()).unwrap_or(0);
+        let action_count = actions.as_ref().map_or(0, |a| a.len());
+        let server_count = servers.as_ref().map_or(0, |s| s.len());
         write!(
             f,
             "PctxRegistry({action_count} actions, {server_count} servers)"
@@ -493,6 +510,25 @@ mod tests {
 
     fn error_message(result: CallToolResult) -> String {
         tool_error_message(&id(), &tool_result_value(&id(), result))
+    }
+
+    #[test]
+    fn add_mcp_rejects_a_tool_id_already_registered_as_a_callback() {
+        let registry = PctxRegistry::default();
+        let callback: CallbackFn = Arc::new(|_| Box::pin(async { Ok(json!(null)) }));
+        registry
+            .add_callback("ledger__post_entry", callback)
+            .unwrap();
+
+        let cfg = ServerConfig::new("ledger".into(), "http://localhost:1".parse().unwrap());
+        let err = registry
+            .add_mcp(&["post_entry".to_string()], cfg)
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("ledger__post_entry"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(registry.ids(), vec!["ledger__post_entry".to_string()]);
     }
 
     #[test]

@@ -61,7 +61,7 @@ impl PctxMcpService {
         self
     }
 
-    fn get_session_id(&self, ctx: RequestContext<RoleServer>) -> Option<String> {
+    fn get_session_id(&self, ctx: &RequestContext<RoleServer>) -> Option<String> {
         let header_id = ctx
             .extensions
             .get::<axum::http::request::Parts>()
@@ -114,7 +114,7 @@ impl PctxMcpService {
                 tool.description = Some(o.description.clone().into());
             }
 
-            filtered.tools.push(tool)
+            filtered.tools.push(tool);
         }
 
         filtered
@@ -178,7 +178,7 @@ impl PctxMcpService {
         ctx: RequestContext<RoleServer>,
         Parameters(input): Parameters<ExecuteTypescriptInput>,
     ) -> McpResult<CallToolResult> {
-        self.handle_execute_typescript(input, self.get_session_id(ctx))
+        self.handle_execute_typescript(input, self.get_session_id(&ctx))
             .await
     }
 
@@ -274,7 +274,7 @@ impl ServerHandler for PctxMcpService {
             self.code_mode
                 .tool_sets()
                 .iter()
-                .map(|s| s.pascal_namespace())
+                .map(pctx_code_mode::codegen::ToolSet::pascal_namespace)
                 .collect::<Vec<String>>()
                 .join(", ")
         );
@@ -330,7 +330,7 @@ impl ServerHandler for PctxMcpService {
             {
                 // call tool directly
                 debug!("Calling tool directly in sidecar style");
-                let session_id = self.get_session_id(ctx);
+                let session_id = self.get_session_id(&ctx);
                 self.handle_direct_tool_call(session_id.as_deref(), req)
                     .await
             } else {
@@ -341,8 +341,7 @@ impl ServerHandler for PctxMcpService {
         let latency = start.elapsed();
         let is_error = res
             .as_ref()
-            .map(|r| r.is_error.unwrap_or_default())
-            .unwrap_or(true);
+            .map_or(true, |r| r.is_error.unwrap_or_default());
 
         // Metrics disabled for now
         let _ = (is_error, latency);

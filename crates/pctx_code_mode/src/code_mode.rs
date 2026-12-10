@@ -88,7 +88,7 @@ impl CodeMode {
                     Err(_) => Err(Error::Message(format!(
                         "Registration timed out after {}s for MCP server {} ({})",
                         timeout.as_secs(),
-                        &server.name,
+                        server.name,
                         server.display_target()
                     ))),
                 }
@@ -141,7 +141,7 @@ impl CodeMode {
                     .map_err(|e| {
                         Error::Message(format!(
                             "Failed parsing inputSchema as json schema for tool `{}`: {e}",
-                            &mcp_tool.name
+                            mcp_tool.name
                         ))
                     })?;
             let output_schema = if let Some(o) = &mcp_tool.output_schema {
@@ -149,7 +149,7 @@ impl CodeMode {
                     serde_json::from_value::<pctx_codegen::RootSchema>(json!(o)).map_err(|e| {
                         Error::Message(format!(
                             "Failed parsing outputSchema as json schema for tool `{}`: {e}",
-                            &mcp_tool.name
+                            mcp_tool.name
                         ))
                     })?,
                 )
@@ -244,7 +244,7 @@ impl CodeMode {
             return Err(Error::Message(format!(
                 "ToolSet `{}` already has a tool with name `{}`. Tool names must be unique within tool sets",
                 tool_set.name.as_deref().unwrap_or_default(),
-                &callback.name
+                callback.name
             )));
         }
 
@@ -255,7 +255,7 @@ impl CodeMode {
         .map_err(|e| {
             Error::Message(format!(
                 "Failed parsing inputSchema as json schema for tool `{}`: {e}",
-                &callback.name
+                callback.name
             ))
         })?;
         let output_schema = if let Some(o) = &callback.output_schema {
@@ -263,7 +263,7 @@ impl CodeMode {
                 serde_json::from_value::<pctx_codegen::RootSchema>(json!(o)).map_err(|e| {
                     Error::Message(format!(
                         "Failed parsing outputSchema as json schema for tool `{}`: {e}",
-                        &callback.name
+                        callback.name
                     ))
                 })?,
             )
@@ -312,15 +312,10 @@ impl CodeMode {
         self.tool_sets
             .iter()
             .filter_map(|ts| {
-                if let Some(server_cfg) = self
-                    .servers
+                self.servers
                     .iter()
                     .find(|s| Some(s.name.as_str()) == ts.name.as_deref())
-                {
-                    Some((server_cfg, ts))
-                } else {
-                    None
-                }
+                    .map(|server_cfg| (server_cfg, ts))
                 // ts.name
                 //     .as_deref()
                 //     .is_some_and(|n| server_names.contains(&n))

@@ -83,7 +83,7 @@ impl RegistryTrace {
     }
 
     pub fn len(&self) -> usize {
-        self.events.lock().map(|e| e.len()).unwrap_or(0)
+        self.events.lock().map_or(0, |e| e.len())
     }
 
     pub fn is_empty(&self) -> bool {

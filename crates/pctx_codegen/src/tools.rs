@@ -181,7 +181,7 @@ impl Tool {
         format!(
             "{}{}",
             toolset_name.map(|n| format!("{n}__")).unwrap_or_default(),
-            &self.name
+            self.name
         )
     }
 
@@ -205,7 +205,7 @@ impl Tool {
             type_defs = i.types.clone();
         }
         if let Some(o) = &self.output_type {
-            type_defs = format!("{type_defs}\n\n{}", &o.types);
+            type_defs = format!("{type_defs}\n\n{}", o.types);
         }
 
         type_defs
@@ -232,16 +232,16 @@ impl Tool {
         }
 
         let params = match &self.input_type {
-            Some(i) if i.all_optional => format!("input: {} = {{}}", &i.type_signature),
-            Some(i) => format!("input: {}", &i.type_signature),
+            Some(i) if i.all_optional => format!("input: {} = {{}}", i.type_signature),
+            Some(i) => format!("input: {}", i.type_signature),
             None => String::default(),
         };
 
         format!(
             "{types}{docstring}\nexport async function {fn_name}({params}): Promise<{output}>",
             docstring = ts_generate_docstring(&docstring_content),
-            fn_name = &self.fn_name,
-            output = &self.output_signature(),
+            fn_name = self.fn_name,
+            output = self.output_signature(),
         )
     }
 
@@ -268,7 +268,7 @@ impl Tool {
     /// meant to be wrapped by `type InvokeMap { ...entries } `
     pub fn ts_invoke_map_entry(&self, toolset_name: Option<&str>) -> String {
         let args = match &self.input_type {
-            Some(i) if i.all_optional => format!("{} | undefined", &i.type_signature),
+            Some(i) if i.all_optional => format!("{} | undefined", i.type_signature),
             Some(i) => i.type_signature.clone(),
             None => "any | undefined".to_string(),
         };
