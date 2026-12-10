@@ -30,3 +30,6 @@ insta = "1"
 serde_yaml = "0.9"
 pctx_checker = { path = "../pctx_checker" }
 tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

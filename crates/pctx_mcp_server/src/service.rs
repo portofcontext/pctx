@@ -167,7 +167,7 @@ impl PctxMcpService {
         &self,
         Parameters(input): Parameters<GetFunctionDetailsInput>,
     ) -> McpResult<CallToolResult> {
-        let details = self.code_mode.get_function_details(input);
+        let details = self.code_mode.get_function_details(&input);
 
         Ok(CallToolResult::success(vec![Content::text(details.code)]))
     }

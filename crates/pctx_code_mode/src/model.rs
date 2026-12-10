@@ -78,8 +78,7 @@ impl<'de> Deserialize<'de> for FunctionId {
 
         if parts.len() != 2 {
             return Err(serde::de::Error::custom(format!(
-                "Expected format '<mod_name>.<fn_name>', got '{}'",
-                s
+                "Expected format '<mod_name>.<fn_name>', got '{s}'"
             )));
         }
 
@@ -197,10 +196,7 @@ impl CallbackConfig {
     pub fn id(&self) -> String {
         format!(
             "{}{}",
-            self.namespace
-                .as_ref()
-                .map(|n| format!("{n}__"))
-                .unwrap_or_default(),
+            self.namespace.as_ref().map_or_default(|n| format!("{n}__")),
             self.name
         )
     }

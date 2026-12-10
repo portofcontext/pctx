@@ -65,6 +65,8 @@ module_name_repetitions = "allow"
 must_use_candidate = "allow"
 similar_names = "allow"
 too_many_lines = "allow"
+# Its `assert_eq!(x, [])` rewrite needs a type annotation, and for `!is_empty()` shows nothing useful.
+assert_is_empty = "allow"
 
 [profile.release]
 opt-level = 3

@@ -23,7 +23,7 @@ impl ServerHandler for LedgerServer {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
     }
 
-    #[allow(clippy::unused_async)]
+    #[allow(clippy::unused_async_trait_impl, reason = "the trait method is async")]
     async fn call_tool(
         &self,
         request: CallToolRequestParams,

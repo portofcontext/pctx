@@ -157,8 +157,11 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal --no-modify-path
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      # Installs the version pinned in rust-toolchain.toml, then the target for it.
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal --target "$TARGET"
+        run: |
+          rustup toolchain install --profile minimal
+          rustup target add "$TARGET"
       # Go's build cache, cached with the Rust one below: the TypeScript checker build is
       # minutes cold and seconds warm.
       - name: Locate the Go build cache

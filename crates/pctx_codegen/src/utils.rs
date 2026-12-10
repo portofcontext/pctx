@@ -15,6 +15,10 @@ pub fn anything_schema() -> Schema {
 }
 
 /// gets description from schema, in the case of a ref, it will prioritize the first description it finds
+///
+/// # Errors
+///
+/// Returns an error if a reference can't be resolved.
 pub fn get_description(
     obj: &SchemaObject,
     defs: &SchemaDefinitions,
@@ -40,7 +44,7 @@ pub fn assign_schema_type_name(schema: Schema, type_name: &str) -> Schema {
                 .insert(X_TYPE_NAME.to_string(), json!(type_name));
             Schema::Object(obj)
         }
-        other => other,
+        other @ Schema::Bool(_) => other,
     }
 }
 

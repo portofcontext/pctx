@@ -31,11 +31,21 @@ pub struct CodeMode {
 impl CodeMode {
     // --------------- Builder functions ---------------
 
+    /// Builder form of [`Self::add_server`].
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::add_server`].
     pub async fn with_server(mut self, server: &ServerConfig) -> Result<Self> {
         self.add_server(server).await?;
         Ok(self)
     }
 
+    /// Builder form of [`Self::add_servers`].
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::add_servers`].
     pub async fn with_servers<'a>(
         mut self,
         servers: impl IntoIterator<Item = &'a ServerConfig>,
@@ -45,6 +55,11 @@ impl CodeMode {
         Ok(self)
     }
 
+    /// Builder form of [`Self::add_callback`].
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::add_callback`].
     pub fn with_callback(mut self, callback: &CallbackConfig) -> Result<Self> {
         self.add_callback(callback)?;
         Ok(self)
@@ -65,11 +80,22 @@ impl CodeMode {
 
     // --------------- Registrations functions ---------------
 
+    /// Connects to an MCP server and registers its tools, with a 30 s timeout.
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::add_servers`].
     pub async fn add_server(&mut self, server: &ServerConfig) -> Result<()> {
         self.add_servers([server], 30).await?;
         Ok(())
     }
 
+    /// Connects to MCP servers in parallel and registers their tools.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if any server fails to connect or list its tools, or takes longer than
+    /// `timeout_secs`.
     pub async fn add_servers<'a>(
         &mut self,
         servers: impl IntoIterator<Item = &'a ServerConfig>,
@@ -109,7 +135,7 @@ impl CodeMode {
         // check for ToolSet conflicts & add to self
         for (tool_set, server_cfg) in results {
             self.add_tool_set(tool_set)?;
-            self.servers.push(server_cfg)
+            self.servers.push(server_cfg);
         }
 
         Ok(())
@@ -224,6 +250,11 @@ impl CodeMode {
     ///
     /// Returns the reasons, if any, the tool's types had to be degraded to `any`
     /// — the tool is still registered and callable.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the tool set already has a tool with this name, or the callback's
+    /// input or output schema isn't valid JSON Schema.
     pub fn add_callback(&mut self, callback: &CallbackConfig) -> Result<Vec<String>> {
         debug!(callback =? callback.id(), "Adding callback tool {}", callback.id());
 
@@ -285,6 +316,11 @@ impl CodeMode {
         Ok(degraded)
     }
 
+    /// Adds a tool set.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a tool set with the same name already exists.
     pub fn add_tool_set(&mut self, tool_set: ToolSet) -> Result<()> {
         if self.tool_sets.iter().any(|t| t.name == tool_set.name) {
             return Err(Error::Message(format!(
@@ -300,12 +336,12 @@ impl CodeMode {
 
     // --------------- Accessor functions ---------------
 
-    /// Returns an immutable reference to the registered ToolSets
+    /// Returns an immutable reference to the registered `ToolSets`
     pub fn tool_sets(&self) -> &[pctx_codegen::ToolSet] {
         &self.tool_sets
     }
 
-    /// Returns an immutable reference to the registered ToolSets
+    /// Returns an immutable reference to the registered `ToolSets`
     /// representing upstream servers
     pub fn server_tool_sets(&self) -> Vec<(&ServerConfig, &pctx_codegen::ToolSet)> {
         // let server_names: Vec<&str> = self.servers.iter().map(|s| s.0.name.as_str()).collect();
@@ -334,6 +370,11 @@ impl CodeMode {
     }
 
     // --------------- Utilities ---------------
+    /// Builds a registry with every registered MCP server.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if two servers have the same name or register the same tool id.
     pub fn default_registry(&self) -> Result<PctxRegistry> {
         let registry = PctxRegistry::default();
 
@@ -373,7 +414,10 @@ impl CodeMode {
     }
 
     /// Gets the full typed interface for the requested functions
-    pub fn get_function_details(&self, input: GetFunctionDetailsInput) -> GetFunctionDetailsOutput {
+    pub fn get_function_details(
+        &self,
+        input: &GetFunctionDetailsInput,
+    ) -> GetFunctionDetailsOutput {
         // sort by mod
         let mut by_mod: HashMap<String, HashSet<String>> = HashMap::default();
         for fn_id in &input.functions {
@@ -422,10 +466,15 @@ impl CodeMode {
             pctx_codegen::format::format_d_ts(&namespaces.join("\n\n"))
         };
 
-        GetFunctionDetailsOutput { code, functions }
+        GetFunctionDetailsOutput { functions, code }
     }
 
     /// Execute TypeScript code with access to registered tools
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the default registry can't be built, or `registry` is missing tools
+    /// that code mode has registered.
     #[instrument(skip(self, registry, code), err)]
     pub async fn execute_typescript(
         &self,
@@ -457,7 +506,11 @@ impl CodeMode {
 
         // confirm all configured tool IDs the CodeMode interface have
         // registered actions
-        let all_ids: Vec<String> = self.tool_sets.iter().flat_map(|ts| ts.tool_ids()).collect();
+        let all_ids: Vec<String> = self
+            .tool_sets
+            .iter()
+            .flat_map(pctx_codegen::ToolSet::tool_ids)
+            .collect();
         let missing_ids: Vec<String> = all_ids
             .iter()
             .filter_map(|c| {
