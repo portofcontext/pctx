@@ -21,12 +21,17 @@ pub struct RefSchemaType {
     pub nullable: bool,
 }
 impl RefSchemaType {
+    /// Resolves this reference against `defs`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `defs` has no definition for the reference.
     pub fn follow(&self, defs: &SchemaDefinitions) -> CodegenResult<Schema> {
         defs.get(&self.ref_key)
             .cloned()
             .ok_or(crate::CodegenError::TypeGen(format!(
                 "Failed following JSON schema reference, `#/$defs/{}` does not exist",
-                &self.ref_key
+                self.ref_key
             )))
     }
 
@@ -233,6 +238,11 @@ impl SchemaType {
         }
     }
 
+    /// The TypeScript type for this schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a reference in the schema can't be resolved.
     pub fn type_signature(
         &self,
         required: bool,
@@ -305,12 +315,10 @@ impl SchemaType {
                         .get(&ref_schema_type.ref_key)
                         .map(SchemaType::from)
                         .is_some_and(|schema_type| schema_type.is_nullable());
-                    ref_schema_type
-                        .type_name(defs)
-                        .map(|type_name| {
-                            apply_optional_modifiers(type_name, target_nullable, required)
-                        })
-                        .unwrap_or_else(|| "any".to_string())
+                    ref_schema_type.type_name(defs).map_or_else(
+                        || "any".to_string(),
+                        |type_name| apply_optional_modifiers(type_name, target_nullable, required),
+                    )
                 } else {
                     ref_stack.push(ref_schema_type.ref_key.clone());
                     let followed = ref_schema_type.follow(defs)?;
@@ -330,7 +338,7 @@ impl SchemaType {
             SchemaType::String(_) => "string".into(),
             SchemaType::Enum(EnumSchemaType { options, .. }) => options
                 .iter()
-                .map(|o| o.to_string())
+                .map(std::string::ToString::to_string)
                 .collect::<Vec<String>>()
                 .join(" | "),
             SchemaType::Object(ObjectSchemaType { type_name, .. }) => type_name.clone(),
@@ -410,7 +418,7 @@ impl From<&SchemaObject> for SchemaType {
             return SchemaType::Reference(RefSchemaType {
                 ref_key,
                 schema_obj: obj.clone(),
-                nullable: check_nullable(&obj.instance_type),
+                nullable: check_nullable(obj.instance_type.as_ref()),
             });
         }
 
@@ -443,9 +451,8 @@ impl From<&SchemaObject> for SchemaType {
                         })),
                         ..Default::default()
                     }));
-                } else {
-                    (*non_null[0], types.len() > 1)
                 }
+                (*non_null[0], types.len() > 1)
             }
             None => {
                 return SchemaType::Any(AnySchemaType {
@@ -465,7 +472,7 @@ impl From<&SchemaObject> for SchemaType {
             InstanceType::Number => handle_number_types(obj, nullable, false),
             InstanceType::Integer => handle_number_types(obj, nullable, true),
             InstanceType::String => handle_string_type(obj, nullable),
-            _ => SchemaType::Any(AnySchemaType {
+            InstanceType::Null => SchemaType::Any(AnySchemaType {
                 nullable: false,
                 schema_obj: obj.clone(),
             }),
@@ -477,15 +484,13 @@ fn handle_union(
     obj: &SchemaObject,
     subschema: &schemars::schema::SubschemaValidation,
 ) -> SchemaType {
-    let options = match (&subschema.one_of, &subschema.any_of) {
-        (Some(opts), None) | (None, Some(opts)) => opts,
-        _ => {
-            // currently allOf is not support
-            return SchemaType::Any(AnySchemaType {
-                nullable: false,
-                schema_obj: obj.clone(),
-            });
-        }
+    let ((Some(options), None) | (None, Some(options))) = (&subschema.one_of, &subschema.any_of)
+    else {
+        // currently allOf is not support
+        return SchemaType::Any(AnySchemaType {
+            nullable: false,
+            schema_obj: obj.clone(),
+        });
     };
 
     let (non_null_options, nullable) = extract_non_null_schemas(options);
@@ -559,8 +564,7 @@ fn handle_object_type(obj: &SchemaObject, nullable: bool) -> SchemaType {
             let value_schema = obj_validation
                 .additional_properties
                 .clone()
-                .map(|a| *a)
-                .unwrap_or(utils::anything_schema());
+                .map_or(utils::anything_schema(), |a| *a);
             SchemaType::Map(MapSchemaType {
                 nullable,
                 value_schema,
@@ -573,8 +577,7 @@ fn handle_object_type(obj: &SchemaObject, nullable: bool) -> SchemaType {
                 type_name: obj
                     .extensions
                     .get(X_TYPE_NAME)
-                    .map(|e| e.as_str().map(String::from).unwrap_or_default())
-                    .unwrap_or_default(),
+                    .map_or_default(|e| e.as_str().map_or_default(String::from)),
                 obj: *obj_validation.clone(),
                 schema_obj: obj.clone(),
             })
@@ -633,7 +636,7 @@ fn extract_non_null_schemas(schemas: &[Schema]) -> (Vec<Schema>, bool) {
     (non_null, has_null)
 }
 
-fn check_nullable(instance_type: &Option<SingleOrVec<InstanceType>>) -> bool {
+fn check_nullable(instance_type: Option<&SingleOrVec<InstanceType>>) -> bool {
     match instance_type {
         Some(SingleOrVec::Single(typ)) => matches!(**typ, InstanceType::Null),
         Some(SingleOrVec::Vec(types)) => types.iter().any(|t| matches!(t, InstanceType::Null)),

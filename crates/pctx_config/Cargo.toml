@@ -1,8 +1,9 @@
 [package]
 name = "pctx_config"
 version = "0.1.5"
-edition = "2024"
-license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 description = "Configuration management for pctx toolkit"
 repository = "https://github.com/portofcontext/pctx"
 keywords = ["pctx", "config", "mcp"]

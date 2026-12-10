@@ -1,31 +1,20 @@
-
-# Windows-specific linker configuration to avoid PDB errors
+# Link the C runtime statically, so the binary doesn't need the Visual C++ redistributable.
+# cargo-dist does the same for releases (msvc-crt-static).
 [target.x86_64-pc-windows-msvc]
-# Use lld-link instead of link.exe to avoid PDB size limits (LNK1318)
-# lld-link is LLVM's linker and doesn't have the same PDB limitations as MSVC's link.exe
-linker = "rust-lld"
-# Disable incremental compilation and debug info to avoid LNK1318 PDB size limits
-# Use /DEBUG:NONE to completely disable PDB generation
-# /NODEFAULTLIB:libcmt to suppress LNK4098 warning
-rustflags = [
-    "-C",
-    "incremental=off",
-    "-C",
-    "debuginfo=0",
-    "-C",
-    "codegen-units=256",
-    "-C",
-    "link-arg=/DEBUG:NONE",
-    "-C",
-    "link-arg=/NODEFAULTLIB:libcmt",
-    "-C",
-    "link-arg=/INCREMENTAL:NO",
-    "-C",
-    "link-arg=/OPT:NOREF",
-]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[env]
+# Minimum macOS version for every macOS build; ci.yaml's linkage check confirms it.
+MACOSX_DEPLOYMENT_TARGET = "13.0"
+# The cc crate must compile against musl headers, not glibc's. pctx_checker's build.rs does the
+# same for cgo.
+CC_x86_64_unknown_linux_musl = "musl-gcc"
+CC_aarch64_unknown_linux_musl = "musl-gcc"
 
 [alias]
 pctx = "run -p pctx --"
+# Clippy exactly as ci.yaml runs it: any warning fails.
+lint = "clippy --workspace --all-targets --all-features --locked -- -D warnings"
 # Hot reload: rebuild and restart `pctx code-mode serve` on source changes
 dev = [
     "watch",

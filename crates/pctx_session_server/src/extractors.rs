@@ -21,6 +21,7 @@ where
 {
     type Rejection = (StatusCode, Json<ErrorData>);
 
+    #[allow(clippy::unused_async_trait_impl, reason = "the trait method is async")]
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         // Get the header value
         let header_key = "x-code-mode-session";

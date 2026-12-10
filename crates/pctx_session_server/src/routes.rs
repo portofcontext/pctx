@@ -199,7 +199,7 @@ pub(crate) async fn get_function_details<B: PctxSessionBackend>(
         },
     ))?;
 
-    let details = code_mode.get_function_details(request);
+    let details = code_mode.get_function_details(&request);
 
     Ok(Json(details))
 }

@@ -10,21 +10,21 @@ use crate::{
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TypeAliasData {
+pub(super) struct TypeAliasData {
     name: String,
     doc_string: Option<String>,
     sig: String,
 }
 impl TypeAliasData {
-    pub fn collect(schema: &Schema, defs: &SchemaDefinitions) -> CodegenResult<Vec<Self>> {
+    pub(super) fn collect(schema: &Schema, defs: &SchemaDefinitions) -> CodegenResult<Vec<Self>> {
         let mut visited_refs = IndexSet::new();
         let mut collected = vec![];
-        Self::_collect(schema, defs, &mut visited_refs, &mut collected)?;
+        Self::collect_into(schema, defs, &mut visited_refs, &mut collected)?;
 
         Ok(collected)
     }
 
-    fn _collect(
+    fn collect_into(
         schema: &Schema,
         defs: &SchemaDefinitions,
         visited: &mut IndexSet<String>,
@@ -56,25 +56,25 @@ impl TypeAliasData {
                         sig,
                     });
                 }
-                Self::_collect(&followed, defs, visited, collected)?;
+                Self::collect_into(&followed, defs, visited, collected)?;
             }
             SchemaType::Object(obj_st) => {
                 for prop_schema in obj_st.obj.properties.values() {
-                    Self::_collect(prop_schema, defs, visited, collected)?;
+                    Self::collect_into(prop_schema, defs, visited, collected)?;
                 }
                 if let Some(add_props) = &obj_st.obj.additional_properties {
-                    Self::_collect(add_props, defs, visited, collected)?;
+                    Self::collect_into(add_props, defs, visited, collected)?;
                 }
             }
             SchemaType::Map(map_st) => {
-                Self::_collect(&map_st.value_schema, defs, visited, collected)?;
+                Self::collect_into(&map_st.value_schema, defs, visited, collected)?;
             }
             SchemaType::Array(array_st) => {
-                Self::_collect(&array_st.item_schema, defs, visited, collected)?;
+                Self::collect_into(&array_st.item_schema, defs, visited, collected)?;
             }
             SchemaType::Union(union_st) => {
                 for union_schema in &union_st.union_schemas {
-                    Self::_collect(union_schema, defs, visited, collected)?;
+                    Self::collect_into(union_schema, defs, visited, collected)?;
                 }
             }
             SchemaType::Any(_)
@@ -94,10 +94,10 @@ fn schema_contains_ref_cycle(
     defs: &SchemaDefinitions,
     target_ref: &str,
 ) -> CodegenResult<bool> {
-    _schema_contains_ref_cycle(schema, defs, target_ref, &mut IndexSet::new(), 0)
+    schema_contains_ref_cycle_from(schema, defs, target_ref, &mut IndexSet::new(), 0)
 }
 
-fn _schema_contains_ref_cycle(
+fn schema_contains_ref_cycle_from(
     schema: &Schema,
     defs: &SchemaDefinitions,
     target_ref: &str,
@@ -117,30 +117,50 @@ fn _schema_contains_ref_cycle(
                 return Ok(false);
             }
             let followed = ref_st.follow(defs)?;
-            _schema_contains_ref_cycle(&followed, defs, target_ref, visited, depth + 1)
+            schema_contains_ref_cycle_from(&followed, defs, target_ref, visited, depth + 1)
         }
         SchemaType::Object(obj_st) => {
             for prop_schema in obj_st.obj.properties.values() {
-                if _schema_contains_ref_cycle(prop_schema, defs, target_ref, visited, depth + 1)? {
+                if schema_contains_ref_cycle_from(
+                    prop_schema,
+                    defs,
+                    target_ref,
+                    visited,
+                    depth + 1,
+                )? {
                     return Ok(true);
                 }
             }
             if let Some(add_props) = &obj_st.obj.additional_properties
-                && _schema_contains_ref_cycle(add_props, defs, target_ref, visited, depth + 1)?
+                && schema_contains_ref_cycle_from(add_props, defs, target_ref, visited, depth + 1)?
             {
                 return Ok(true);
             }
             Ok(false)
         }
-        SchemaType::Map(map_st) => {
-            _schema_contains_ref_cycle(&map_st.value_schema, defs, target_ref, visited, depth + 1)
-        }
-        SchemaType::Array(array_st) => {
-            _schema_contains_ref_cycle(&array_st.item_schema, defs, target_ref, visited, depth + 1)
-        }
+        SchemaType::Map(map_st) => schema_contains_ref_cycle_from(
+            &map_st.value_schema,
+            defs,
+            target_ref,
+            visited,
+            depth + 1,
+        ),
+        SchemaType::Array(array_st) => schema_contains_ref_cycle_from(
+            &array_st.item_schema,
+            defs,
+            target_ref,
+            visited,
+            depth + 1,
+        ),
         SchemaType::Union(union_st) => {
             for union_schema in &union_st.union_schemas {
-                if _schema_contains_ref_cycle(union_schema, defs, target_ref, visited, depth + 1)? {
+                if schema_contains_ref_cycle_from(
+                    union_schema,
+                    defs,
+                    target_ref,
+                    visited,
+                    depth + 1,
+                )? {
                     return Ok(true);
                 }
             }
@@ -156,22 +176,22 @@ fn _schema_contains_ref_cycle(
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ObjectSchemaData {
+pub(super) struct ObjectSchemaData {
     name: String,
     doc_string: Option<String>,
     properties: Vec<ObjectPropertyData>,
     additional_props_sig: Option<String>,
 }
 impl ObjectSchemaData {
-    pub fn collect(schema: &Schema, defs: &SchemaDefinitions) -> CodegenResult<Vec<Self>> {
+    pub(super) fn collect(schema: &Schema, defs: &SchemaDefinitions) -> CodegenResult<Vec<Self>> {
         let mut visited_refs = IndexSet::new();
         let mut collected = vec![];
-        Self::_collect(schema, defs, &mut visited_refs, &mut collected)?;
+        Self::collect_into(schema, defs, &mut visited_refs, &mut collected)?;
 
         Ok(collected)
     }
 
-    pub fn new(obj_st: &ObjectSchemaType, defs: &SchemaDefinitions) -> CodegenResult<Self> {
+    pub(super) fn new(obj_st: &ObjectSchemaType, defs: &SchemaDefinitions) -> CodegenResult<Self> {
         let mut properties = vec![];
         for (prop_name, prop_schema) in &obj_st.obj.properties {
             let prop_st = SchemaType::from(prop_schema);
@@ -184,7 +204,7 @@ impl ObjectSchemaData {
                 required,
                 nullable: prop_st.is_nullable(),
             };
-            properties.push(prop_data)
+            properties.push(prop_data);
         }
 
         let additional_props_sig = if let Some(add_props) = &obj_st.obj.additional_properties {
@@ -207,7 +227,7 @@ impl ObjectSchemaData {
         })
     }
 
-    fn _collect(
+    fn collect_into(
         schema: &Schema,
         defs: &SchemaDefinitions,
         visited: &mut IndexSet<String>,
@@ -219,7 +239,7 @@ impl ObjectSchemaData {
                 let is_new = visited.insert(ref_st.ref_key.clone());
                 if is_new {
                     let followed = ref_st.follow(defs)?;
-                    Self::_collect(&followed, defs, visited, collected)?;
+                    Self::collect_into(&followed, defs, visited, collected)?;
                 }
             }
             SchemaType::Object(obj_st) => {
@@ -228,21 +248,21 @@ impl ObjectSchemaData {
 
                 // collect child schemas
                 for (_, prop_schema) in &obj_st.obj.properties {
-                    Self::_collect(prop_schema, defs, visited, collected)?;
+                    Self::collect_into(prop_schema, defs, visited, collected)?;
                 }
                 if let Some(add_props) = &obj_st.obj.additional_properties {
-                    Self::_collect(add_props, defs, visited, collected)?;
+                    Self::collect_into(add_props, defs, visited, collected)?;
                 }
             }
             SchemaType::Map(map_st) => {
-                Self::_collect(&map_st.value_schema, defs, visited, collected)?;
+                Self::collect_into(&map_st.value_schema, defs, visited, collected)?;
             }
             SchemaType::Array(array_st) => {
-                Self::_collect(&array_st.item_schema, defs, visited, collected)?;
+                Self::collect_into(&array_st.item_schema, defs, visited, collected)?;
             }
             SchemaType::Union(union_st) => {
                 for union_schema in &union_st.union_schemas {
-                    Self::_collect(union_schema, defs, visited, collected)?;
+                    Self::collect_into(union_schema, defs, visited, collected)?;
                 }
             }
             SchemaType::Any(_)
@@ -261,7 +281,7 @@ impl ObjectSchemaData {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ObjectPropertyData {
+pub(super) struct ObjectPropertyData {
     name: String,
     doc_string: Option<String>,
     sig: String,

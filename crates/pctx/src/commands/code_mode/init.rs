@@ -108,9 +108,7 @@ impl InitCmd {
                             .with_help_message("Space-separated arguments for the command")
                             .prompt_skippable()?;
 
-                    let args = args_input
-                        .map(|s| shlex::split(&s).unwrap_or_default())
-                        .unwrap_or_default();
+                    let args = args_input.map_or_default(|s| shlex::split(&s).unwrap_or_default());
 
                     let add_env = inquire::Confirm::new("Add environment variables?")
                         .with_default(false)
