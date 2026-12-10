@@ -1,24 +1,34 @@
 name: CI
 
+# Rust checks, tests on each OS, a release build of every target, and the integration tests
+# against the x86_64 Linux build.
 on:
   push:
     branches: [main]
-    paths:
+    paths: &paths
       - "Cargo.toml"
+      - "Cargo.lock"
+      - ".cargo/**"
       - "crates/**"
+      - "pctx-py/**"
+      - "scripts/**"
       - ".go-version"
       - ".github/workflows/ci.yaml"
+      - "!**.md"
   pull_request:
-    paths:
-      - "Cargo.toml"
-      - "crates/**"
-      - ".go-version"
-      - ".github/workflows/ci.yaml"
+    paths: *paths
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 env:
   CARGO_TERM_COLOR: always
@@ -35,19 +45,20 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all --check
 
-  # clippy:
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: dtolnay/rust-toolchain@stable
-  #       with:
-  #         components: clippy
-  #     - uses: actions/setup-go@v5
-  #       with:
-  #         go-version-file: .go-version
-  #     - uses: Swatinem/rust-cache@v2
-  #     - name: Run clippy
-  #       run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache: false
+      - uses: Swatinem/rust-cache@v2
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
   test:
     strategy:
@@ -56,31 +67,7 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      # The TypeScript repository pctx_checker clones has paths over the Windows limit.
-      - name: Enable long paths (Windows)
-        if: matrix.os == 'windows-latest'
-        run: git config --global core.longpaths true
-
       - uses: actions/checkout@v4
-
-      # Install build essentials BEFORE freeing disk space to avoid removal
-      - name: Install build dependencies (Ubuntu)
-        if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y build-essential
-
-      # Free up disk space on Ubuntu runners
-      - name: Free Disk Space (Ubuntu)
-        if: matrix.os == 'ubuntu-latest'
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: false
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          docker-images: true
-          swap-storage: true
-
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Go (builds the TypeScript checker in pctx_checker)
         uses: actions/setup-go@v5
@@ -88,24 +75,141 @@ jobs:
           go-version-file: .go-version
           cache: false
       - uses: Swatinem/rust-cache@v2
-        with:
-          # Clean up old cache entries to save space
-          cache-on-failure: false
-
       # The chocolatey installer doesn't refresh PATH in the current session.
       - name: Install NASM (Windows, required by aws-lc-sys)
-        if: matrix.os == 'windows-latest'
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           choco install nasm -y
           echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-        shell: pwsh
-
-      # Install build dependencies for libsqlite3-sys bindgen
-      - name: Install build dependencies (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libclang-dev libc6-dev
-
       - name: Run tests
         run: cargo test --workspace --locked
+
+  # Builds the release binary for every target the way release.yml does (same runners, containers
+  # and .cargo/config.toml), then checks what it links and runs it with an empty environment.
+  targets:
+    name: target (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+          # manylinux_2_28, as in dist-workspace.toml: the binary needs at most glibc 2.28.
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+            container: quay.io/pypa/manylinux_2_28_x86_64@sha256:441c35fdc6ee809ff9260894f8468ab4fea8c15dc880f8700a3f81b7922c1cda
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64@sha256:8b5f2b4e8c072ae5aefeb659f22c03e1ff46e6a82f154b6c904b106c87e65ff7
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-22.04-arm
+          - target: x86_64-pc-windows-msvc
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    env:
+      TARGET: ${{ matrix.target }}
+      BIN: target/${{ matrix.target }}/release/pctx${{ contains(matrix.target, 'windows') && '.exe' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Go (builds the TypeScript checker in pctx_checker)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache: false
+      - name: Install musl-tools
+        if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      # The runners ship rustup; the manylinux containers don't.
+      - name: Install rustup (container)
+        if: matrix.container
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal --no-modify-path
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --target "$TARGET"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Install NASM (Windows, required by aws-lc-sys)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nasm -y
+          echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build
+        run: cargo build --release --locked --target "$TARGET" --bin pctx
+      - name: Check linkage
+        run: scripts/check-linkage.sh "$TARGET" "$BIN"
+      - name: Run the binary without Go on PATH
+        timeout-minutes: 2
+        run: scripts/smoke-binary.sh "$BIN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pctx-${{ matrix.target }}
+          path: ${{ env.BIN }}
+          retention-days: 1
+
+  # Integration tests run against the x86_64 Linux release build from the targets job.
+  cli-tests:
+    needs: targets
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pctx-x86_64-unknown-linux-gnu
+          path: bin
+      - run: chmod +x bin/pctx
+      - name: Run CLI integration tests
+        env:
+          PCTX_CMD: ./bin/pctx
+        run: ./scripts/test-mcp-cli.sh
+      - name: Show server logs
+        if: failure()
+        run: |
+          LOG_FILE=$(find /tmp -name "pctx-test.log" 2>/dev/null | head -1)
+          if [ -n "$LOG_FILE" ]; then cat "$LOG_FILE"; else echo "No log file found"; fi
+
+  python-integration-tests:
+    needs: targets
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pctx-x86_64-unknown-linux-gnu
+          path: bin
+      - run: chmod +x bin/pctx
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install pctx-py dependencies
+        working-directory: pctx-py
+        run: uv sync --all-extras --dev
+      - name: Start pctx server
+        run: |
+          ./bin/pctx code-mode serve --no-banner > pctx-server.log 2>&1 &
+          for _ in {1..30}; do
+            if curl -sf http://localhost:8080/health > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "Server failed to start. Server log:"
+          cat pctx-server.log
+          exit 1
+      - name: Run Python integration tests
+        working-directory: pctx-py
+        run: uv run pytest --integration -v
+      - name: Show server logs
+        if: failure()
+        run: cat pctx-server.log

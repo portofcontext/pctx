@@ -21,18 +21,20 @@ dispatch-releases = true
 github-release = "announce"
 # Path that installers should place binaries in
 install-path = "~/.local/bin"
-# Which actions to run on pull requests
-pr-run-mode = "plan"
-# Allow manually maintaining CI with custom modifications
-# Currently: Go installation for pctx_checker, and NASM installation for Windows needs PATH update
-allow-dirty = ["ci"]
+# Which actions to run on pull requests (ci.yaml builds every target on pull requests)
+pr-run-mode = "skip"
+# Extra steps run before each build: Go for pctx_checker, NASM on Windows
+github-build-setup = "../build-setup.yml"
 # Whether CI should include auto-generated code to build local artifacts
 build-local-artifacts = true
 # Target platforms to build apps for (Rust target-triple syntax)
 targets = [
     "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
     "aarch64-unknown-linux-gnu",
     "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
     "x86_64-pc-windows-msvc",
 ]
 # Where to host releases
@@ -49,3 +51,22 @@ npm-scope = "@portofcontext"
 tap = "portofcontext/homebrew-tap"
 # Publish jobs to run in CI
 publish-jobs = ["homebrew", "npm"]
+# Jobs to run after the release is announced
+post-announce-jobs = ["./sync-helm"]
+
+# Build every target natively; cgo can't cross-compile the Go checker. The glibc builds run in
+# manylinux_2_28 containers (pinned by digest), so the binaries need at most glibc 2.28.
+[dist.github-custom-runners]
+aarch64-apple-darwin = "macos-latest"
+x86_64-apple-darwin = "macos-15-intel"
+x86_64-unknown-linux-musl = "ubuntu-22.04"
+aarch64-unknown-linux-musl = "ubuntu-22.04-arm"
+x86_64-pc-windows-msvc = "windows-latest"
+
+[dist.github-custom-runners.x86_64-unknown-linux-gnu]
+runner = "ubuntu-22.04"
+container = { image = "quay.io/pypa/manylinux_2_28_x86_64@sha256:441c35fdc6ee809ff9260894f8468ab4fea8c15dc880f8700a3f81b7922c1cda", host = "x86_64-unknown-linux-gnu" }
+
+[dist.github-custom-runners.aarch64-unknown-linux-gnu]
+runner = "ubuntu-22.04-arm"
+container = { image = "quay.io/pypa/manylinux_2_28_aarch64@sha256:8b5f2b4e8c072ae5aefeb659f22c03e1ff46e6a82f154b6c904b106c87e65ff7", host = "aarch64-unknown-linux-gnu" }
