@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** building from source needs Go (the version in `.go-version`) and git. `pctx_checker`'s build script clones the TypeScript native checker and compiles it into the binary; release binaries have no Go dependency.
 - **Breaking (crates):** `pctx_type_check_runtime`, `pctx_deno_transpiler` and `pctx_code_execution_runtime` are removed. Type checking is in the new `pctx_checker` crate; transpiling and running are in `pctx_executor`. `DenoExecutorError` is now `ExecutorError`, without the Deno-specific variants, and `RegistryError` no longer implements `deno_error::JsErrorClass`.
 - Linux glibc binaries need glibc 2.28 or newer: they are built in `manylinux_2_28` containers. macOS binaries need macOS 13.0 or newer.
+- Building from source needs Rust 1.100 or newer (`rust-version` for every crate, pinned in `rust-toolchain.toml`).
 - The MCP and session servers await executions directly instead of running each on a blocking thread with its own runtime, and concurrent executions no longer wait on a global V8 lock.
 
 ### Removed

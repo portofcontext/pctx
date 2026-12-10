@@ -1,9 +1,9 @@
 [package]
 name = "pctx"
 version = "1.0.0"
-edition = "2024"
-rust-version = "1.89"
-license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 repository = "https://github.com/portofcontext/pctx"
 homepage = "https://portofcontext.com"
 description = "Open source framework to connect AI agents to tools and services with code mode"

@@ -4,7 +4,8 @@ members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.89"
+# Keep in step with rust-toolchain.toml.
+rust-version = "1.100"
 license = "MIT"
 repository = "https://github.com/portofcontext/pctx"
 

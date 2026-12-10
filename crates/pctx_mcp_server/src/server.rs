@@ -349,7 +349,7 @@ impl PctxMcpServer {
             .max()
             .unwrap_or(0);
         let min_term_width = logo_max_length + 4; // account for padding
-        let term_width = terminal_size().map(|(w, _)| w.0).unwrap_or_default() as usize;
+        let term_width = terminal_size().map_or_default(|(w, _)| w.0) as usize;
 
         if term_width < min_term_width {
             return None;
@@ -403,8 +403,7 @@ impl PctxMcpServer {
                     .code_mode
                     .tool_sets()
                     .first()
-                    .map(tool_record)
-                    .unwrap_or_default(),
+                    .map_or_default(tool_record),
             ]);
             for s in &self.service.code_mode.tool_sets()[1..] {
                 builder.push_record(["", &tool_record(s)]);

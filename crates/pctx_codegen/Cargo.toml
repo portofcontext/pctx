@@ -1,8 +1,9 @@
 [package]
 name = "pctx_codegen"
 version = "0.3.4"
-edition = "2024"
-license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 description = "Code generation utilities for pctx"
 repository = "https://github.com/portofcontext/pctx"
 keywords = ["codegen", "pctx", "typescript"]

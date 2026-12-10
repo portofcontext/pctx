@@ -79,7 +79,7 @@ impl RegistryTrace {
 
     /// Returns a snapshot of all recorded events.
     pub fn events(&self) -> Vec<RegistryEvent> {
-        self.events.lock().map(|e| e.clone()).unwrap_or_default()
+        self.events.lock().map_or_default(|e| e.clone())
     }
 
     pub fn len(&self) -> usize {
