@@ -1,6 +1,6 @@
 # PCTX Code Mode
 
-A TypeScript code execution engine that enables AI agents to dynamically call tools through generated code. Code Mode converts tool schemas (like MCP tools) into TypeScript interfaces, executes LLM-generated code in a sandboxed Deno runtime, and bridges function calls back to your Rust callbacks.
+A TypeScript code execution engine that enables AI agents to dynamically call tools through generated code. Code Mode converts tool schemas (like MCP tools) into TypeScript interfaces, type checks LLM-generated code and runs it in a sandboxed JavaScript runtime, and bridges function calls back to your Rust callbacks.
 
 ## Quick Start
 
@@ -323,7 +323,7 @@ println!("TypeScript code:\n{}", details.code);
 
 #### `execute_typescript(code: &str, disclosure: ToolDisclosure, registry: PctxRegistry) -> Result<ExecuteOutput>`
 
-Executes TypeScript code in a sandboxed Deno runtime.
+Type checks TypeScript code, then runs it in a sandboxed JavaScript runtime ([Boa](https://boajs.dev)).
 
 ```rust
 use pctx_code_mode::config::ToolDisclosure;
@@ -662,8 +662,9 @@ let code = r#"
 
 - `pctx_config`: Server configuration types (`ServerConfig`, `ToolDisclosure`)
 - `pctx_codegen`: TypeScript code generation from JSON schemas
-- `pctx_executor`: Deno runtime execution engine
-- `pctx_code_execution_runtime`: Runtime environment (`PctxRegistry`, `CallbackFn`)
+- `pctx_executor`: Type checks, transpiles and runs scripts on the Boa JavaScript engine
+- `pctx_checker`: TypeScript type checking with the TypeScript native checker
+- `pctx_registry`: Tool registry (`PctxRegistry`, `CallbackFn`)
 
 ## License
 

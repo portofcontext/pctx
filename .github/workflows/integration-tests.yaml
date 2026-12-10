@@ -8,6 +8,7 @@ on:
       - "crates/**"
       - "pctx-py/**"
       - "scripts/test-mcp-cli.sh"
+      - ".go-version"
       - ".github/workflows/integration-tests.yaml"
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - "crates/**"
       - "pctx-py/**"
       - "scripts/test-mcp-cli.sh"
+      - ".go-version"
       - ".github/workflows/integration-tests.yaml"
   workflow_dispatch:
 
@@ -39,6 +41,11 @@ jobs:
           sudo apt-get install -y build-essential libclang-dev libc6-dev
 
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install Go (builds the TypeScript checker in pctx_checker)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache: false
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: false

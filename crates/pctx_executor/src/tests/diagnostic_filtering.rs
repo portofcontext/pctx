@@ -2,7 +2,7 @@ use crate::{ExecuteOptions, execute};
 
 /// Tests that we ignore typescript errors that are actually okay for execution
 ///
-/// These tests verify that the diagnostic codes in `pctx_type_check_runtime::ignored_codes::IGNORED_DIAGNOSTIC_CODES`
+/// These tests verify that the diagnostic codes in `pctx_checker::IGNORED_DIAGNOSTIC_CODES`
 /// are properly filtered
 
 #[tokio::test]

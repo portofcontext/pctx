@@ -5,11 +5,9 @@ use pctx_code_mode::model::CallbackConfig;
 use pctx_session_server::{CODE_MODE_SESSION_HEADER, model::WsJsonRpcMessage};
 use rstest::rstest;
 use serde_json::json;
-use serial_test::serial;
 use similar_asserts::assert_serde_eq;
 
 #[tokio::test]
-#[serial]
 async fn test_exec_code_only() {
     let (session_id, server, _) = create_test_server_with_session().await;
     let mut ws = connect_websocket(&server, session_id)
@@ -47,7 +45,6 @@ async fn test_exec_code_only() {
 }
 
 #[tokio::test]
-#[serial]
 async fn test_exec_code_console_output() {
     let (session_id, server, _) = create_test_server_with_session().await;
     let mut ws = connect_websocket(&server, session_id)
@@ -93,7 +90,6 @@ async fn test_exec_code_console_output() {
 }
 
 #[tokio::test]
-#[serial]
 async fn test_exec_code_syntax_err() {
     let (session_id, server, _) = create_test_server_with_session().await;
     let mut ws = connect_websocket(&server, session_id)
@@ -167,7 +163,6 @@ const CODE_NAMESPACED_SYNTAX: &str = "
 #[rstest]
 #[case::sidecar(CODE_OVERLOADED_SYNTAX, "sidecar")]
 #[case::catalog(CODE_NAMESPACED_SYNTAX, "catalog")]
-#[serial]
 #[tokio::test]
 async fn test_exec_callbacks(#[case] code: &str, #[case] disclosure: &str) {
     let (session_id, server, _) = create_test_server_with_session().await;
@@ -349,7 +344,6 @@ async fn test_exec_callbacks(#[case] code: &str, #[case] disclosure: &str) {
 /// the response fails to send even though the returned value is tiny. Passes once the trace is
 /// size-bounded before transport.
 #[tokio::test]
-#[serial]
 async fn test_exec_large_trace_still_sends() {
     // ~2 MiB per callback response × 10 calls ≈ 20 MiB of trace, over the 16 MiB frame limit.
     const BIG_TEXT_BYTES: usize = 2 * 1024 * 1024;
@@ -433,7 +427,6 @@ async fn test_exec_large_trace_still_sends() {
 /// isn't enough here, so the return value itself is truncated to a marker and an
 /// explanatory notice is surfaced on stderr — but the response still sends.
 #[tokio::test]
-#[serial]
 async fn test_exec_large_output_truncates_and_sends() {
     let (session_id, server, _) = create_test_server_with_session().await;
 
@@ -471,7 +464,6 @@ async fn test_exec_large_output_truncates_and_sends() {
 }
 
 #[tokio::test]
-#[serial]
 async fn test_exec_type_error_with_rich_diagnostics() {
     let (session_id, server, _) = create_test_server_with_session().await;
 
@@ -546,7 +538,6 @@ async fn test_exec_type_error_with_rich_diagnostics() {
 /// A per-tool override takes precedence over the request-wide default: `add` is
 /// held to 1s while every other tool gets 600s, and the client never answers.
 #[tokio::test]
-#[serial]
 async fn test_exec_callback_timeout_override() {
     let (session_id, server, _) = create_test_server_with_session().await;
 
@@ -592,7 +583,6 @@ async fn test_exec_callback_timeout_override() {
 /// The request-wide default applies to a tool with no override, and the timeout
 /// surfaces as a catchable error rather than killing the whole execution.
 #[tokio::test]
-#[serial]
 async fn test_exec_callback_timeout_request_default() {
     let (session_id, server, _) = create_test_server_with_session().await;
 
