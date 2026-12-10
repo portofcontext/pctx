@@ -2,16 +2,14 @@ use std::io::Write;
 
 const WHITELISTED_CRATES: &[&str] = &[
     "pctx",
-    "pctx_code_execution_runtime",
+    "pctx_checker",
     "pctx_code_mode",
     "pctx_codegen",
     "pctx_config",
-    "pctx_deno_transpiler",
     "pctx_executor",
     "pctx_mcp_server",
     "pctx_registry",
     "pctx_session_server",
-    "pctx_type_check_runtime",
 ];
 
 pub(crate) fn default_env_filter(level: &str) -> String {

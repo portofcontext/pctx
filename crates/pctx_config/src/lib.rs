@@ -146,22 +146,60 @@ impl Config {
 }
 
 #[derive(Copy, Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(try_from = "String")]
 pub enum ToolDisclosure {
     /// list_tools -> get_tool_details -> execute_typescript
     #[default]
     #[serde(rename = "catalog")]
     Catalog,
-    /// execute_bash -> execute_typescript
-    #[serde(rename = "filesystem")]
-    #[serde(alias = "fs")]
-    Filesystem,
     /// original tool descriptions -> execute_typescript
     #[serde(rename = "sidecar")]
     Sidecar,
+}
+
+impl TryFrom<String> for ToolDisclosure {
+    type Error = String;
+
+    fn try_from(value: String) -> std::result::Result<Self, Self::Error> {
+        match value.as_str() {
+            "catalog" => Ok(Self::Catalog),
+            "sidecar" => Ok(Self::Sidecar),
+            "filesystem" | "fs" => Err(format!(
+                "the `{value}` disclosure mode is no longer supported; use `catalog` or `sidecar`"
+            )),
+            other => Err(format!(
+                "unknown disclosure mode `{other}`; expected `catalog` or `sidecar`"
+            )),
+        }
+    }
 }
 impl Display for ToolDisclosure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let val = json!(self).to_string().replace("\"", "");
         write!(f, "{}", val)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ToolDisclosure;
+
+    #[test]
+    fn disclosure_modes_parse() {
+        for (json, expected) in [("\"catalog\"", "catalog"), ("\"sidecar\"", "sidecar")] {
+            let mode: ToolDisclosure = serde_json::from_str(json).unwrap();
+            assert_eq!(mode.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn unsupported_disclosure_modes_name_the_supported_ones() {
+        for mode in ["filesystem", "fs", "bogus"] {
+            let error = serde_json::from_str::<ToolDisclosure>(&format!("\"{mode}\""))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(mode), "{error}");
+            assert!(error.contains("`catalog` or `sidecar`"), "{error}");
+        }
     }
 }

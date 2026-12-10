@@ -12,9 +12,9 @@ use tracing::{debug, info, instrument, trace, warn};
 use crate::{
     Error, Result,
     model::{
-        CallbackConfig, CallbackReport, CallbackWarning, ExecuteBashOutput,
-        ExecuteTypescriptOutput, FailedCallback, FunctionDetails, GetFunctionDetailsInput,
-        GetFunctionDetailsOutput, ListFunctionsOutput, ListedFunction,
+        CallbackConfig, CallbackReport, CallbackWarning, ExecuteTypescriptOutput, FailedCallback,
+        FunctionDetails, GetFunctionDetailsInput, GetFunctionDetailsOutput, ListFunctionsOutput,
+        ListedFunction,
     },
 };
 
@@ -26,9 +26,6 @@ pub struct CodeMode {
     // configurations
     servers: Vec<ServerConfig>,
     callbacks: Vec<CallbackConfig>,
-
-    // Virtual filesystem for just-bash exploration
-    virtual_fs: HashMap<String, String>,
 }
 
 impl CodeMode {
@@ -284,7 +281,6 @@ impl CodeMode {
         // add tool & it's configuration
         tool_set.tools.push(tool);
         self.callbacks.push(callback.clone());
-        self.refresh_virtual_fs();
 
         Ok(degraded)
     }
@@ -298,80 +294,8 @@ impl CodeMode {
         }
 
         self.tool_sets.push(tool_set);
-        self.refresh_virtual_fs();
 
         Ok(())
-    }
-
-    /// Regenerates the virtual filesystem from current tool_sets
-    fn refresh_virtual_fs(&mut self) {
-        self.virtual_fs = self
-            .load_tools_into_bashable_filesystem()
-            .unwrap_or_default();
-    }
-
-    /// Initializes code mode interface into the filesystem
-    /// Returns a map of virtual file paths to their contents for use with just-bash
-    pub fn load_tools_into_bashable_filesystem(&self) -> Result<HashMap<String, String>> {
-        let mut files = HashMap::new();
-
-        // Token-efficient README. Shell-doc style: one .d.ts path per line under each
-        // namespace section. Each .d.ts contains: InputType, OutputType, async fn signature.
-        let mut readme = String::from(
-            "# TypeScript SDK\n\
-             Usage: `Namespace.fn({ params })` — each .d.ts has the InputType, OutputType, and fn signature.\n\
-             `cat <path>.d.ts` before calling — param names cannot be inferred.\n\n",
-        );
-
-        for tool_set in &self.tool_sets {
-            if tool_set.tools.is_empty() {
-                continue;
-            }
-
-            // e.g. "## Tools"
-            readme.push_str(&format!("## {}\n", tool_set.pascal_namespace()));
-
-            // One line per function: "Namespace/fn.d.ts  # description"
-            // `cat` omitted since it's stated once in the header above.
-            let func_list: Vec<String> = tool_set
-                .tools
-                .iter()
-                .map(|tool| {
-                    let desc = tool
-                        .description
-                        .as_deref()
-                        .unwrap_or("")
-                        .lines()
-                        .next()
-                        .unwrap_or("")
-                        .to_lowercase();
-
-                    // Create file for this function under /sdk/
-                    let tool_file_path =
-                        format!("/sdk/{}/{}.d.ts", tool_set.pascal_namespace(), tool.fn_name);
-                    let tool_code = tool.ts_fn_signature(true);
-                    let formatted = pctx_codegen::format::format_d_ts(&tool_code);
-                    files.insert(tool_file_path, formatted);
-
-                    if desc.is_empty() {
-                        format!("{}/{}.d.ts", tool_set.pascal_namespace(), tool.fn_name)
-                    } else {
-                        format!(
-                            "{}/{}.d.ts  # {}",
-                            tool_set.pascal_namespace(),
-                            tool.fn_name,
-                            desc
-                        )
-                    }
-                })
-                .collect();
-
-            readme.push_str(&format!("{}\n\n", func_list.join("\n")));
-        }
-
-        files.insert("/sdk/README.md".to_string(), readme);
-
-        Ok(files)
     }
 
     // --------------- Accessor functions ---------------
@@ -412,12 +336,6 @@ impl CodeMode {
     /// Returns an immutable reference to the registered callback configurations
     pub fn callbacks(&self) -> &[CallbackConfig] {
         &self.callbacks
-    }
-
-    /// Returns an immutable reference to the virtual filesystem
-    /// This contains .d.ts files, README.md, and index.d.ts for just-bash exploration
-    pub fn virtual_fs(&self) -> &HashMap<String, String> {
-        &self.virtual_fs
     }
 
     // --------------- Utilities ---------------
@@ -512,83 +430,7 @@ impl CodeMode {
         GetFunctionDetailsOutput { code, functions }
     }
 
-    /// Execute bash commands directly in the virtual filesystem
-    #[instrument(skip(self), err)]
-    pub async fn execute_bash(&self, command: &str) -> Result<ExecuteBashOutput> {
-        debug!(command = %command, "Executing bash command");
-
-        // Wrap bash command in async IIFE and export the result
-        // The result from bashFs.exec() contains: { stdout: string, stderr: string, exitCode: number }
-        let to_execute = format!(
-            r#"// Initialize bash filesystem with tool definitions
-const bashFs = new justBash({{
-    files: {virtual_fs_json},
-    cwd: "/sdk",
-}});
-
-// Execute the bash command in an async IIFE
-const result = await (async () => {{
-    return await bashFs.exec({command});
-}})();
-
-export default result;"#,
-            virtual_fs_json = json!(self.virtual_fs),
-            command = json!(command),
-        );
-
-        debug!(to_execute = %to_execute, "Executing bash in sandbox");
-
-        let execution_res =
-            pctx_executor::execute(&to_execute, pctx_executor::ExecuteOptions::new()).await?;
-
-        // Extract stdout and stderr from the bash result object
-        // The output field contains the result object: { stdout, stderr, exitCode }
-        let (stdout, stderr, exit_code) = if execution_res.success {
-            if let Some(output_value) = &execution_res.output {
-                if let Some(result_obj) = output_value.as_object() {
-                    let stdout = result_obj
-                        .get("stdout")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let stderr = result_obj
-                        .get("stderr")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let exit_code = result_obj
-                        .get("exitCode")
-                        .and_then(|v| v.as_i64())
-                        .unwrap_or(0);
-                    (stdout, stderr, exit_code)
-                } else {
-                    (String::new(), String::new(), 0)
-                }
-            } else {
-                (String::new(), String::new(), 0)
-            }
-        } else {
-            // If execution failed at the TypeScript level, use the execution error
-            (String::new(), execution_res.stderr.clone(), 1)
-        };
-
-        if exit_code == 0 {
-            debug!("Bash execution completed successfully");
-        } else {
-            warn!("Bash execution failed with exit code {exit_code}: {stderr}");
-        }
-
-        let output = ExecuteBashOutput {
-            exit_code,
-            stdout,
-            stderr,
-        };
-        debug!("Bash execution result:\n{output}");
-
-        Ok(output)
-    }
-
-    /// Execute TypeScript code with access to registered tools and virtual filesystem
+    /// Execute TypeScript code with access to registered tools
     #[instrument(skip(self, registry, code), err)]
     pub async fn execute_typescript(
         &self,
@@ -638,7 +480,7 @@ export default result;"#,
         }
 
         let to_execute = match disclosure {
-            ToolDisclosure::Catalog | ToolDisclosure::Filesystem => {
+            ToolDisclosure::Catalog => {
                 // generate the full script to be executed
                 let namespaces: Vec<String> = self
                     .tool_sets

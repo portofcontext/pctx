@@ -28,5 +28,5 @@ unicode-ident = "1"
 [dev-dependencies]
 insta = "1"
 serde_yaml = "0.9"
-pctx_type_check_runtime = { path = "../pctx_type_check_runtime" }
+pctx_checker = { path = "../pctx_checker" }
 tokio = { workspace = true, features = ["macros", "rt"] }

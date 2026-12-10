@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.0.0] - Unreleased
+
+### Added
+
+- `structuredClone`, `atob` and `btoa` are available to scripts, as before; `queueMicrotask` is declared for the type checker.
+- Configs that still use `"disclosure": "filesystem"` fail to load with an error naming `catalog` and `sidecar`.
+
+### Changed
+
+- **Breaking:** scripts run on the [Boa](https://boajs.dev) JavaScript engine instead of Deno (V8). They are type checked with the TypeScript native checker (`typescript-go`) and transpiled with [oxc](https://oxc.rs). What scripts see:
+  - `Intl` and `WebAssembly` are not available. `Temporal` is.
+  - Besides the 120 s timeout, a run stops after 10 million loop iterations. Built-in methods that loop, such as `String.prototype.repeat`, count toward the limit.
+  - Unbounded recursion is stopped, but can't be caught with `try`/`catch`.
+  - Syntax errors point at the start of the bad token, so reported columns can differ from v1.
+  - `atob` on invalid input throws a string starting `InvalidCharacterError:`, not a `DOMException`.
+- **Breaking:** building from source needs Go (the version in `.go-version`) and git. `pctx_checker`'s build script clones the TypeScript native checker and compiles it into the binary; release binaries have no Go dependency.
+- **Breaking (crates):** `pctx_type_check_runtime`, `pctx_deno_transpiler` and `pctx_code_execution_runtime` are removed. Type checking is in the new `pctx_checker` crate; transpiling and running are in `pctx_executor`. `DenoExecutorError` is now `ExecutorError`, without the Deno-specific variants, and `RegistryError` no longer implements `deno_error::JsErrorClass`.
+- The MCP and session servers await executions directly instead of running each on a blocking thread with its own runtime, and concurrent executions no longer wait on a global V8 lock.
+
+### Removed
+
+- **Breaking:** the `execute_bash` tool, the virtual file system it read, and the `filesystem` disclosure mode, from the MCP server, the session server (`POST /code-mode/execute-bash`) and `pctx_code_mode` (`CodeMode::execute_bash`, `ExecuteBashInput`, `ExecuteBashOutput`). Use the `catalog` or `sidecar` disclosure.
+
 ## [v1.0.0] - 2026-10-30
 
 ### Added

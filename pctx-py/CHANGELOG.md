@@ -9,6 +9,24 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 For changes to the underlying Rust crates and CLI, see the
 [root CHANGELOG](../CHANGELOG.md).
 
+## [v0.5.0] - Unreleased
+
+Requires pctx v2.0.0.
+
+### Removed
+
+- **Breaking:** `Pctx.execute_bash`, `ExecuteBashInput`, `ExecuteBashOutput`,
+  `ToolDisclosure.FS` and the `"filesystem"` disclosure, along with the
+  `execute_bash` tool in every framework converter (LangChain, CrewAI, OpenAI
+  Agents, Pydantic AI, Claude Agent SDK). pctx v2.0.0 no longer has a bash
+  tool; use the default `catalog` disclosure.
+
+### Changed
+
+- Scripts passed to `execute_typescript` run on the Boa JavaScript engine
+  instead of Deno. See the [root CHANGELOG](../CHANGELOG.md) for what changes
+  for scripts.
+
 ## [v0.4.5] - 2026-07-27
 
 ### Fixed

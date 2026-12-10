@@ -18,7 +18,7 @@ use pctx::Cli;
 
 #[tokio::main]
 async fn main() {
-    // Install default crypto provider for rustls (required for TLS/HTTPS in Deno)
+    // Install default crypto provider for rustls (used by HTTPS connections to upstream MCP servers)
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     let cli = Cli::parse();
