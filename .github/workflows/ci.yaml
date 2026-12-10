@@ -56,7 +56,20 @@ jobs:
         with:
           go-version-file: .go-version
           cache: false
+      # Go's build cache, cached with the Rust one below: the TypeScript checker build is
+      # minutes cold and seconds warm.
+      - name: Locate the Go build cache
+        id: go
+        run: echo "cache=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('crates/pctx_checker/TYPESCRIPT_TAG', '.go-version') }}
+          # Save even when a later step fails, so a failing test doesn't cost the next run a
+          # full rebuild.
+          cache-on-failure: true
+          cache-directories: |
+            .tsgo-src
+            ${{ steps.go.outputs.cache }}
       - name: Run clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
@@ -74,7 +87,20 @@ jobs:
         with:
           go-version-file: .go-version
           cache: false
+      # Go's build cache, cached with the Rust one below: the TypeScript checker build is
+      # minutes cold and seconds warm.
+      - name: Locate the Go build cache
+        id: go
+        run: echo "cache=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('crates/pctx_checker/TYPESCRIPT_TAG', '.go-version') }}
+          # Save even when a later step fails, so a failing test doesn't cost the next run a
+          # full rebuild.
+          cache-on-failure: true
+          cache-directories: |
+            .tsgo-src
+            ${{ steps.go.outputs.cache }}
       # The chocolatey installer doesn't refresh PATH in the current session.
       - name: Install NASM (Windows, required by aws-lc-sys)
         if: runner.os == 'Windows'
@@ -133,9 +159,20 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --target "$TARGET"
+      # Go's build cache, cached with the Rust one below: the TypeScript checker build is
+      # minutes cold and seconds warm.
+      - name: Locate the Go build cache
+        id: go
+        run: echo "cache=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
+          key: ${{ matrix.target }}-${{ hashFiles('crates/pctx_checker/TYPESCRIPT_TAG', '.go-version') }}
+          # Save even when a later step fails, so a failing test doesn't cost the next run a
+          # full rebuild.
+          cache-on-failure: true
+          cache-directories: |
+            .tsgo-src
+            ${{ steps.go.outputs.cache }}
       - name: Install NASM (Windows, required by aws-lc-sys)
         if: runner.os == 'Windows'
         shell: pwsh
