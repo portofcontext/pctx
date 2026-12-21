@@ -67,7 +67,7 @@
 //!
 //! ## Core Concepts
 //!
-//! ### CodeMode
+//! ### `CodeMode`
 //!
 //! The [`CodeMode`] struct is the main execution engine. It provides:
 //!
@@ -78,11 +78,11 @@
 //! **Registration methods** (mutable):
 //! - [`CodeMode::add_server`] / [`CodeMode::add_servers`] - Add MCP servers
 //! - [`CodeMode::add_callback`] / [`CodeMode::add_callbacks`] - Add callback tools
-//! - [`CodeMode::add_tool_set`] - Add a pre-built ToolSet directly
+//! - [`CodeMode::add_tool_set`] - Add a pre-built `ToolSet` directly
 //!
 //! **Accessor methods**:
-//! - [`CodeMode::tool_sets`] - Get all registered ToolSets
-//! - [`CodeMode::server_tool_sets`] - Get only MCP server ToolSets
+//! - [`CodeMode::tool_sets`] - Get all registered `ToolSets`
+//! - [`CodeMode::server_tool_sets`] - Get only MCP server `ToolSets`
 //! - [`CodeMode::servers`] - Get registered server configurations
 //! - [`CodeMode::callbacks`] - Get registered callback configurations
 //!
@@ -91,7 +91,7 @@
 //! - [`CodeMode::get_function_details`] - Get full typed interfaces for specific functions
 //! - [`CodeMode::execute_typescript`] - Execute TypeScript code in the sandbox
 //!
-//! ### ToolDisclosure
+//! ### `ToolDisclosure`
 //!
 //! [`config::ToolDisclosure`] controls how tools are presented to the LLM and how generated
 //! TypeScript code invokes them. Choose the mode that matches your agent's workflow:
@@ -101,14 +101,14 @@
 //! - **`Sidecar`** - Tools are passed as original MCP descriptions. The generated code uses an
 //!   `InvokeMap` type and a type-safe `invoke()` function rather than namespace methods.
 //!
-//! ### Tools and ToolSets
+//! ### Tools and `ToolSets`
 //!
 //! [`Tool`]s represent individual functions callable from TypeScript.
 //! They are organized into [`ToolSet`]s (namespaces). Tools can be:
 //! - **MCP tools**: Loaded from MCP servers via [`CodeMode::add_server`]
 //! - **Callback tools**: Defined via [`CallbackConfig`](model::CallbackConfig) and [`CodeMode::add_callback`]
 //!
-//! ### PctxRegistry
+//! ### `PctxRegistry`
 //!
 //! [`PctxRegistry`] is a thread-safe registry that routes TypeScript function calls to either
 //! local Rust callbacks or upstream MCP servers. Pass it to [`CodeMode::execute_typescript`].

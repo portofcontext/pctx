@@ -2,11 +2,12 @@
 //! `invokeInternal` backed by a [`PctxRegistry`].
 //!
 //! A Boa [`Context`] is not `Send`, so each run gets its own OS thread and a current-thread
-//! tokio runtime for timers. Tool calls run on the caller's runtime, where the registry's MCP
-//! connections and callbacks live.
+//! tokio runtime for timers. Timer globals come from `boa_runtime::interval` and are run by
+//! [`Executor`]. Tool calls run on the caller's runtime, where the registry's MCP connections
+//! and callbacks live.
 
-use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -16,7 +17,7 @@ use std::time::Duration;
 
 use boa_engine::builtins::promise::{OperationType, Promise, PromiseState};
 use boa_engine::context::HostHooks;
-use boa_engine::job::{Job, JobExecutor, NativeAsyncJob, PromiseJob};
+use boa_engine::job::{IntervalJob, Job, JobExecutor, NativeAsyncJob, PromiseJob, TimeoutJob};
 use boa_engine::module::IdleModuleLoader;
 use boa_engine::object::builtins::JsPromise;
 use boa_engine::object::{JsObject, ObjectInitializer};
@@ -207,11 +208,6 @@ fn integers(value: serde_json::Value) -> serde_json::Value {
 fn install_prelude(ctx: &mut Context) -> JsResult<()> {
     let ops = ObjectInitializer::new(ctx)
         .function(
-            NativeFunction::from_async_fn(op_sleep),
-            js_string!("sleep"),
-            1,
-        )
-        .function(
             NativeFunction::from_async_fn(op_invoke),
             js_string!("invoke"),
             2,
@@ -228,6 +224,7 @@ fn install_prelude(ctx: &mut Context) -> JsResult<()> {
     boa_runtime::text::register(None, ctx)?;
     boa_runtime::base64::register(None, ctx)?;
     boa_runtime::clone::register(None, ctx)?;
+    boa_runtime::interval::register(ctx)?;
     ctx.eval(Source::from_bytes(PRELUDE))?;
     Ok(())
 }
@@ -324,13 +321,6 @@ fn describe(error: JsError, ctx: &mut Context) -> ExecutionError {
     }
 }
 
-#[allow(clippy::unused_async)]
-async fn op_sleep(_: &JsValue, args: &[JsValue], ctx: &RefCell<&mut Context>) -> JsResult<JsValue> {
-    let ms = args.get_or_undefined(0).to_number(&mut ctx.borrow_mut())?;
-    tokio::time::sleep(Duration::from_millis(ms.max(0.0) as u64)).await;
-    Ok(JsValue::undefined())
-}
-
 async fn op_invoke(
     _: &JsValue,
     args: &[JsValue],
@@ -383,12 +373,61 @@ fn op_write(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValu
     Ok(JsValue::undefined())
 }
 
-/// Runs promise jobs in order and polls async jobs (timers, tool calls) together, so tool calls
-/// overlap. Boa's `SimpleJobExecutor` never yields, so tokio timers would never fire.
+/// Runs promise jobs in order, timers by deadline, and polls async jobs (tool calls) together,
+/// so tool calls overlap. Boa's `SimpleJobExecutor` busy-waits for timers and does not run on
+/// tokio.
+///
+/// Like Node, it runs one timer callback at a time and drains promise jobs after each. Timers
+/// with the same deadline run in the order they were set. A cleared timer is dropped on the
+/// next turn, so it does not keep the run alive.
 #[derive(Default)]
 struct Executor {
     promise_jobs: RefCell<VecDeque<PromiseJob>>,
     async_jobs: RefCell<VecDeque<NativeAsyncJob>>,
+    /// Timers keyed by deadline, then by a sequence number that keeps equal deadlines in order.
+    timers: RefCell<BTreeMap<(tokio::time::Instant, u64), Timer>>,
+    next_timer: Cell<u64>,
+}
+
+enum Timer {
+    Timeout(TimeoutJob),
+    Interval(IntervalJob),
+}
+
+impl Timer {
+    fn cancelled(&self) -> bool {
+        match self {
+            Self::Timeout(job) => job.cancelled(),
+            Self::Interval(job) => job.cancelled(),
+        }
+    }
+}
+
+impl Executor {
+    fn schedule(&self, timer: Timer, delay: Duration) {
+        let seq = self.next_timer.get();
+        self.next_timer.set(seq + 1);
+        let deadline = tokio::time::Instant::now() + delay;
+        self.timers.borrow_mut().insert((deadline, seq), timer);
+    }
+
+    /// Remove and return the earliest timer if it is due.
+    fn take_due_timer(&self) -> Option<Timer> {
+        let mut timers = self.timers.borrow_mut();
+        let entry = timers.first_entry()?;
+        if entry.key().0 > tokio::time::Instant::now() {
+            return None;
+        }
+        Some(entry.remove())
+    }
+
+    fn next_deadline(&self) -> Option<tokio::time::Instant> {
+        self.timers
+            .borrow()
+            .keys()
+            .next()
+            .map(|(deadline, _)| *deadline)
+    }
 }
 
 impl JobExecutor for Executor {
@@ -396,6 +435,14 @@ impl JobExecutor for Executor {
         match job {
             Job::PromiseJob(job) => self.promise_jobs.borrow_mut().push_back(job),
             Job::AsyncJob(job) => self.async_jobs.borrow_mut().push_back(job),
+            Job::TimeoutJob(job) => {
+                let delay = job.timeout().into();
+                self.schedule(Timer::Timeout(job), delay);
+            }
+            Job::IntervalJob(job) => {
+                let delay = job.interval().into();
+                self.schedule(Timer::Interval(job), delay);
+            }
             _ => {}
         }
     }
@@ -419,17 +466,57 @@ impl JobExecutor for Executor {
                 new.into_iter()
                     .map(|job| Box::pin(job.call(ctx)) as Pending<'_>),
             );
-            if pending.is_empty() {
+            self.timers
+                .borrow_mut()
+                .retain(|_, timer| !timer.cancelled());
+
+            // Run one due timer and the promise jobs it queued. Then poll tool calls once and
+            // yield, so a stream of due timers (`setTimeout(f, 0)` chains, slow intervals)
+            // cannot starve tool calls or the run timeout.
+            if let Some(timer) = self.take_due_timer() {
+                match timer {
+                    Timer::Timeout(job) => {
+                        job.call(&mut ctx.borrow_mut())?;
+                    }
+                    Timer::Interval(job) => {
+                        job.call(&mut ctx.borrow_mut())?;
+                        if !job.cancelled() {
+                            // Node clamps intervals to at least 1 ms; a zero interval would
+                            // otherwise be due again on every turn.
+                            let interval =
+                                Duration::from(job.interval()).max(Duration::from_millis(1));
+                            self.schedule(Timer::Interval(job), interval);
+                        }
+                    }
+                }
+                self.clone().run_jobs(&mut ctx.borrow_mut())?;
+                std::future::poll_fn(|cx| {
+                    pending.retain_mut(|f| f.as_mut().poll(cx).is_pending());
+                    Poll::Ready(())
+                })
+                .await;
+                tokio::task::yield_now().await;
+                continue;
+            }
+
+            let next_deadline = self.next_deadline();
+            if pending.is_empty() && next_deadline.is_none() {
                 return Ok(());
             }
+            let mut sleep =
+                next_deadline.map(|deadline| Box::pin(tokio::time::sleep_until(deadline)));
             std::future::poll_fn(|cx| {
                 let before = pending.len();
                 pending.retain_mut(|f| f.as_mut().poll(cx).is_pending());
                 if pending.len() < before {
-                    Poll::Ready(())
-                } else {
-                    Poll::Pending
+                    return Poll::Ready(());
                 }
+                if let Some(sleep) = sleep.as_mut()
+                    && sleep.as_mut().poll(cx).is_ready()
+                {
+                    return Poll::Ready(());
+                }
+                Poll::Pending
             })
             .await;
         }

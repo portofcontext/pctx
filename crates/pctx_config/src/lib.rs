@@ -148,11 +148,11 @@ impl Config {
 #[derive(Copy, Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(try_from = "String")]
 pub enum ToolDisclosure {
-    /// list_tools -> get_tool_details -> execute_typescript
+    /// `list_tools` -> `get_tool_details` -> `execute_typescript`
     #[default]
     #[serde(rename = "catalog")]
     Catalog,
-    /// original tool descriptions -> execute_typescript
+    /// original tool descriptions -> `execute_typescript`
     #[serde(rename = "sidecar")]
     Sidecar,
 }
@@ -175,8 +175,8 @@ impl TryFrom<String> for ToolDisclosure {
 }
 impl Display for ToolDisclosure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let val = json!(self).to_string().replace("\"", "");
-        write!(f, "{}", val)
+        let val = json!(self).to_string().replace('"', "");
+        write!(f, "{val}")
     }
 }
 

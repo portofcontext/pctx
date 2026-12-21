@@ -22,7 +22,7 @@ struct TestCase {
     pub value: serde_json::Value,
 }
 
-async fn run_typegen_test(test_name: &str, test: TypegenTest) {
+fn run_typegen_test(test_name: &str, test: TypegenTest) {
     let type_name = Case::Pascal.sanitize(test_name.trim_start_matches("test_"));
     let typegen_res = pctx_codegen::typegen::generate_types(test.schema, &type_name)
         .expect("Failed generating type");
@@ -65,11 +65,11 @@ async fn run_typegen_test(test_name: &str, test: TypegenTest) {
 
 macro_rules! typegen_test {
     ($test_name:ident, $yml_str:expr) => {
-        #[tokio::test]
-        async fn $test_name() {
+        #[test]
+        fn $test_name() {
             let test: TypegenTest =
                 serde_yaml::from_str($yml_str).expect("Failed to parse test YAML");
-            run_typegen_test(stringify!($test_name), test).await;
+            run_typegen_test(stringify!($test_name), test);
         }
     };
 }

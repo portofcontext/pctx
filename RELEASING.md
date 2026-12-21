@@ -165,6 +165,10 @@ pctx is built for the following platforms:
 - **macOS**: x86_64 (Intel), aarch64 (Apple Silicon)
 - **Windows**: x86_64 (MSVC)
 
+Every target is built natively on its own runner, because cgo can't cross-compile the Go checker. `dist-workspace.toml` sets the runners (`github-custom-runners`) and `.github/build-setup.yml` holds the extra build steps (Go, NASM on Windows); `release.yml` is generated from them, so run `dist generate` after changing either and never edit `release.yml` by hand. `.cargo/config.toml` holds the settings every build shares: static C runtime on Windows, macOS 13.0 minimum, `musl-gcc` for musl.
+
+The glibc builds run in `manylinux_2_28` containers, so the binaries need at most glibc 2.28. The `targets` job in `ci.yaml` builds every target the same way on each pull request, checks what the binary links (`scripts/check-linkage.sh`), and runs it with an empty environment (`scripts/smoke-binary.sh`).
+
 ## Best Practices
 
 1. **Always update CHANGELOG.md** before releasing

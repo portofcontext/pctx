@@ -78,8 +78,7 @@ impl<'de> Deserialize<'de> for FunctionId {
 
         if parts.len() != 2 {
             return Err(serde::de::Error::custom(format!(
-                "Expected format '<mod_name>.<fn_name>', got '{}'",
-                s
+                "Expected format '<mod_name>.<fn_name>', got '{s}'"
             )));
         }
 
@@ -172,8 +171,8 @@ impl ExecuteTypescriptOutput {
             success = self.success,
             return_val = serde_json::to_string_pretty(&self.output)
                 .unwrap_or(json!(&self.output).to_string()),
-            stdout = &self.stdout,
-            stderr = &self.stderr,
+            stdout = self.stdout,
+            stderr = self.stderr,
         )
     }
 }
@@ -197,11 +196,8 @@ impl CallbackConfig {
     pub fn id(&self) -> String {
         format!(
             "{}{}",
-            self.namespace
-                .as_ref()
-                .map(|n| format!("{n}__"))
-                .unwrap_or_default(),
-            &self.name
+            self.namespace.as_ref().map_or_default(|n| format!("{n}__")),
+            self.name
         )
     }
 }

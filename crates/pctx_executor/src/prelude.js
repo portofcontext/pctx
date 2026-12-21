@@ -15,49 +15,6 @@ globalThis.process = {
   stderr: { write: () => {} },
 };
 
-let nextTimerId = 1;
-const activeTimers = new Map();
-
-globalThis.setTimeout = (callback, delay = 0, ...args) => {
-  const id = nextTimerId++;
-  activeTimers.set(id, { type: "timeout", cancelled: false });
-  ops.sleep(Math.max(0, delay)).then(() => {
-    const timer = activeTimers.get(id);
-    if (timer && !timer.cancelled) {
-      activeTimers.delete(id);
-      callback(...args);
-    }
-  });
-  return id;
-};
-
-globalThis.clearTimeout = (id) => {
-  const timer = activeTimers.get(id);
-  if (timer) {
-    timer.cancelled = true;
-    activeTimers.delete(id);
-  }
-};
-
-globalThis.setInterval = (callback, delay = 0, ...args) => {
-  const id = nextTimerId++;
-  activeTimers.set(id, { type: "interval", cancelled: false });
-  const runInterval = async () => {
-    while (true) {
-      await ops.sleep(Math.max(0, delay));
-      const timer = activeTimers.get(id);
-      if (!timer || timer.cancelled) {
-        break;
-      }
-      callback(...args);
-    }
-  };
-  runInterval();
-  return id;
-};
-
-globalThis.clearInterval = globalThis.clearTimeout;
-
 globalThis.queueMicrotask = (callback) => {
   Promise.resolve().then(() => callback());
 };

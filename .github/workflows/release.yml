@@ -134,6 +134,17 @@ jobs:
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
             echo "$HOME/.cargo/bin" >> $GITHUB_PATH
           fi
+      - name: "Install Go (builds the TypeScript checker in pctx_checker)"
+        uses: "actions/setup-go@v5"
+        with:
+          "cache": false
+          "go-version-file": ".go-version"
+      - name: "Install NASM (Windows, required by aws-lc-sys)"
+        if: "runner.os == 'Windows'"
+        run: |
+          choco install nasm -y
+          echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        shell: "pwsh"
       - name: Install dist
         run: ${{ matrix.install_dist.run }}
       # Get the dist-manifest
@@ -146,20 +157,6 @@ jobs:
       - name: Install dependencies
         run: |
           ${{ matrix.packages_install }}
-      # MANUALLY MAINTAINED: Install Go for pctx_checker's build script (version in .go-version)
-      - name: Install Go (builds the TypeScript checker in pctx_checker)
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: .go-version
-          cache: false
-      # MANUALLY MAINTAINED: Install NASM for Windows builds (required by aws-lc-sys)
-      # cargo-dist's chocolatey installer doesn't refresh PATH in the current session
-      - name: Install NASM (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          choco install nasm -y
-          echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-        shell: pwsh
       - name: Build artifacts
         run: |
           # Actually do builds and make zips and whatnot
@@ -402,8 +399,7 @@ jobs:
     needs:
       - plan
       - announce
-    if: ${{ !fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases }}
-    uses: ./.github/workflows/sync-helm.yaml
+    uses: ./.github/workflows/sync-helm.yml
     with:
       plan: ${{ needs.plan.outputs.val }}
     secrets: inherit

@@ -339,6 +339,98 @@ export default 1;
 }
 
 #[tokio::test]
+async fn test_timers_fire_in_deadline_order_after_blocking() {
+    let log = CallLog::default();
+    let result = run(
+        r#"
+async function test() {
+    const order: string[] = [];
+    setTimeout(() => order.push("t30"), 30);
+    setTimeout(() => order.push("t10"), 10);
+    setTimeout(() => order.push("t20"), 20);
+    // Let the timers start, then block past every deadline so all three are due at once.
+    await new Promise((r) => setTimeout(r, 0));
+    const end = Date.now() + 100;
+    while (Date.now() < end) {}
+    await new Promise((r) => setTimeout(r, 40));
+    return order;
+}
+export default await test();
+"#,
+        &log,
+    )
+    .await;
+
+    assert_ok(&result);
+    assert_eq!(result.output, Some(json!(["t10", "t20", "t30"])));
+}
+
+#[tokio::test]
+async fn test_clear_timeout_does_not_keep_run_alive() {
+    let log = CallLog::default();
+    let start = std::time::Instant::now();
+    let result = run(
+        r#"
+const id = setTimeout(() => console.log("should not fire"), 60000);
+clearTimeout(id);
+const iv = setInterval(() => console.log("should not fire either"), 60000);
+clearInterval(iv);
+export default 1;
+"#,
+        &log,
+    )
+    .await;
+
+    assert_ok(&result);
+    assert!(result.stdout.is_empty(), "stdout: {}", result.stdout);
+    let elapsed = start.elapsed();
+    assert!(elapsed < Duration::from_secs(5), "took {elapsed:?}");
+}
+
+#[tokio::test]
+async fn test_microtasks_run_between_timer_callbacks() {
+    let log = CallLog::default();
+    let result = run(
+        r#"
+async function test() {
+    const order: string[] = [];
+    setTimeout(() => {
+        order.push("a");
+        Promise.resolve().then(() => order.push("a-micro"));
+    }, 5);
+    setTimeout(() => order.push("b"), 5);
+    await new Promise((r) => setTimeout(r, 30));
+    return order;
+}
+export default await test();
+"#,
+        &log,
+    )
+    .await;
+
+    assert_ok(&result);
+    assert_eq!(result.output, Some(json!(["a", "a-micro", "b"])));
+}
+
+#[tokio::test]
+async fn test_set_timeout_passes_extra_args() {
+    let log = CallLog::default();
+    let result = run(
+        r#"
+async function test() {
+    return await new Promise((resolve) => setTimeout((...a) => resolve(a), 0, "a", 1));
+}
+export default await test();
+"#,
+        &log,
+    )
+    .await;
+
+    assert_ok(&result);
+    assert_eq!(result.output, Some(json!(["a", 1])));
+}
+
+#[tokio::test]
 async fn test_unhandled_rejection_fails_execution() {
     let log = CallLog::default();
     let result = run(

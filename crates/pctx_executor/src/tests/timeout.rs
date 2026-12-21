@@ -1,4 +1,5 @@
 use crate::{ExecuteOptions, execute};
+use pctx_registry::PctxRegistry;
 use serde_json::json;
 use std::time::Duration;
 
@@ -60,6 +61,33 @@ async fn the_loop_limit_is_reported_before_and_after_await() {
             result.stderr.contains("loop iteration limit"),
             "{code}: {}",
             result.stderr
+        );
+    }
+}
+
+/// Timers that are always due (a `setTimeout(f, 0)` chain, an interval slower than its period)
+/// must not keep the executor from reaching its own timeout. Calls the runtime directly: through
+/// `execute`, the caller's timeout would report the run as stopped while its thread kept going.
+#[tokio::test]
+async fn endless_due_timers_are_stopped() {
+    for code in [
+        "function f() { setTimeout(f, 0); }\nf();\nexport default 1;",
+        "setInterval(() => { const end = Date.now() + 5; while (Date.now() < end) {} }, 1);\nexport default 1;",
+    ] {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let host = tokio::runtime::Handle::current();
+        std::thread::spawn(move || {
+            let output =
+                crate::runtime::run(code, PctxRegistry::default(), Duration::from_secs(1), host);
+            let _ = tx.send(output.error.map(|e| e.message));
+        });
+        let error = tokio::time::timeout(Duration::from_secs(10), rx)
+            .await
+            .unwrap_or_else(|_| panic!("the runtime should stop on its own: {code}"))
+            .expect("the run thread should send a result");
+        assert!(
+            error.as_deref().is_some_and(|e| e.contains("exceeded 1s")),
+            "{code}\nerror: {error:?}"
         );
     }
 }

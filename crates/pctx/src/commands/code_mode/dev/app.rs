@@ -20,7 +20,8 @@ use pctx_code_mode::CodeMode;
 #[derive(Clone)]
 pub(super) enum AppMessage {
     ServerStarting,
-    ServerReady(Config, CodeMode),
+    // Boxed: Config and CodeMode are large, and the other variants are small.
+    ServerReady(Box<(Config, CodeMode)>),
     ServerFailed(String),
     ServerStopped,
     ConfigChanged,
@@ -199,7 +200,7 @@ impl App {
                     let namespace_pattern = regex::Regex::new(&format!(
                         r"await\s+{}\.{}\(",
                         tool_set.pascal_namespace(),
-                        &tool.fn_name
+                        tool.fn_name
                     ))
                     .unwrap();
                     let sidecar_pattern = regex::Regex::new(&format!(
@@ -221,10 +222,10 @@ impl App {
                         let ns = namespace_pattern
                             .find_iter(code_from_llm)
                             .collect::<Vec<_>>();
-                        if !ns.is_empty() {
-                            ns
-                        } else {
+                        if ns.is_empty() {
                             sidecar_pattern.find_iter(code_from_llm).collect()
+                        } else {
+                            ns
                         }
                     };
 
@@ -303,7 +304,8 @@ impl App {
 
     pub(super) fn handle_message(&mut self, msg: AppMessage) {
         match msg {
-            AppMessage::ServerReady(cfg, code_mode) => {
+            AppMessage::ServerReady(ready) => {
+                let (cfg, code_mode) = *ready;
                 self.server_ready = true;
                 self.error = None;
                 self.code_mode = code_mode;
@@ -423,7 +425,7 @@ impl App {
 
     pub(super) fn scroll_tools_down(&mut self) {
         // Sort servers alphabetically (same as rendering)
-        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().iter().cloned().collect();
+        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().to_vec();
         sorted.sort_by_key(|s| s.name.clone());
 
         if sorted.is_empty() {
@@ -459,7 +461,7 @@ impl App {
 
     pub(super) fn scroll_tools_up(&mut self) {
         // Sort servers alphabetically (same as rendering)
-        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().iter().cloned().collect();
+        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().to_vec();
         sorted.sort_by_key(|s| s.name.clone());
 
         if sorted.is_empty() {
@@ -493,7 +495,7 @@ impl App {
         }
 
         // Sort servers alphabetically (same as rendering)
-        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().iter().cloned().collect();
+        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().to_vec();
         sorted.sort_by_key(|s| s.name.clone());
 
         let num_namespaces = sorted.len();
@@ -514,7 +516,7 @@ impl App {
         }
 
         // Sort servers alphabetically (same as rendering)
-        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().iter().cloned().collect();
+        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().to_vec();
         sorted.sort_by_key(|s| s.name.clone());
 
         let num_namespaces = sorted.len();
@@ -535,7 +537,7 @@ impl App {
 
     pub(super) fn select_first_tool_in_current_namespace(&mut self) {
         // Sort servers alphabetically (same as rendering)
-        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().iter().cloned().collect();
+        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().to_vec();
         sorted.sort_by_key(|s| s.name.clone());
 
         if self.selected_namespace_index >= sorted.len() {
@@ -564,7 +566,7 @@ impl App {
         let mut counter = 0;
 
         // Sort servers alphabetically (same as rendering)
-        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().iter().cloned().collect();
+        let mut sorted: Vec<ToolSet> = self.code_mode.tool_sets().to_vec();
         sorted.sort_by_key(|s| s.name.clone());
 
         for tool_set in sorted {
@@ -578,7 +580,7 @@ impl App {
                     (tool.clone(), usage_count)
                 })
                 .collect();
-            tools_with_usage.sort_by(|a, b| b.1.cmp(&a.1));
+            tools_with_usage.sort_by_key(|t| std::cmp::Reverse(t.1));
 
             for (tool, _usage_count) in tools_with_usage {
                 if counter == idx {

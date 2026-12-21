@@ -37,6 +37,10 @@ impl McpConnectionPool {
     ///
     /// The second element of the returned tuple is `true` when the connection
     /// was served from the cache (no new transport was established).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if connecting to the upstream server fails.
     pub async fn get_or_connect(
         &self,
         cfg: &ServerConfig,
@@ -60,13 +64,13 @@ impl McpConnectionPool {
         // Write lock: upsert, preferring any live connection a concurrent task
         // may have established while we were connecting.
         let mut connections = self.connections.write().await;
-        if let Some(existing) = connections.get(&cfg.name) {
-            if !existing.is_closed() {
-                // Another task won the race — cancel ours (Drop will handle it)
-                // and return theirs.
-                debug!(server = %cfg.name, "Lost connection race, using existing");
-                return Ok((existing.clone(), true));
-            }
+        if let Some(existing) = connections.get(&cfg.name)
+            && !existing.is_closed()
+        {
+            // Another task won the race — cancel ours (Drop will handle it)
+            // and return theirs.
+            debug!(server = %cfg.name, "Lost connection race, using existing");
+            return Ok((existing.clone(), true));
         }
         connections.insert(cfg.name.clone(), new_client.clone());
         Ok((new_client, false))

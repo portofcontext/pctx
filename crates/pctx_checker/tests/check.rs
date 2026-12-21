@@ -5,14 +5,12 @@ fn test_type_check_valid_code() {
     let code = r"const x: number = 42;";
     let diagnostics = check(code, &[]).expect("type check should not fail");
     assert!(diagnostics.is_empty());
-    assert!(diagnostics.is_empty());
 }
 
 #[test]
 fn test_type_check_syntax_error() {
     let code = r"const x: number = ;";
     let diagnostics = check(code, &[]).expect("type check should not fail");
-    assert!(!diagnostics.is_empty());
     assert!(!diagnostics.is_empty());
 }
 
