@@ -1,6 +1,6 @@
 [package]
 name = "pctx_executor"
-version = "0.4.0"
+version = "0.5.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ categories = ["development-tools"]
 serde = { workspace = true }
 serde_json = { workspace = true }
 pctx_checker = { version = "^0.1.0", path = "../pctx_checker" }
-pctx_registry = { version = "^0.1.4", path = "../pctx_registry" }
+pctx_registry = { version = "^0.2.0", path = "../pctx_registry" }
 thiserror = { workspace = true }
 boa_engine = { workspace = true }
 boa_runtime = { workspace = true }
