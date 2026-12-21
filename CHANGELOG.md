@@ -25,6 +25,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (crates):** `pctx_type_check_runtime`, `pctx_deno_transpiler` and `pctx_code_execution_runtime` are removed. Type checking is in the new `pctx_checker` crate; transpiling and running are in `pctx_executor`. `DenoExecutorError` is now `ExecutorError`, without the Deno-specific variants, and `RegistryError` no longer implements `deno_error::JsErrorClass`.
 - Linux glibc binaries need glibc 2.28 or newer: they are built in `manylinux_2_28` containers. macOS binaries need macOS 13.0 or newer.
 - Building from source needs Rust 1.100 or newer (`rust-version` for every crate, pinned in `rust-toolchain.toml`).
+- The binary is smaller and runs scripts faster. Measured on `aarch64-apple-darwin` (`dist` profile) against v1.0.0, with `pctx code-mode start` and one stdio upstream server:
+
+  | | v1.0.0 | v2.0.0 |
+  |---|---|---|
+  | `pctx` binary | 120 MB | 68 MB |
+  | `pctx` binary, gzipped | 43 MB | 25 MB |
+  | First `execute_typescript` call | 216 ms | 33 ms |
+  | Later `execute_typescript` calls (mean of 20) | 101 ms | 10 ms |
+  | Server memory (RSS) after 23 executions | 130 MiB | 61 MiB |
+  | `pctx --version` | 4.7 ms | 4.9 ms |
+  | Server start to first MCP response | 455 ms | 421 ms |
+
 - The MCP and session servers await executions directly instead of running each on a blocking thread with its own runtime, and concurrent executions no longer wait on a global V8 lock.
 
 ### Removed
