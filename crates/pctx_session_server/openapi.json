@@ -10,68 +10,6 @@
     "version": "0.1.0"
   },
   "paths": {
-    "/code-mode/execute-bash": {
-      "post": {
-        "tags": [
-          "CodeMode"
-        ],
-        "summary": "Execute a bash command",
-        "operationId": "execute_bash",
-        "parameters": [
-          {
-            "name": "x-code-mode-session",
-            "in": "header",
-            "description": "Current code mode session",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExecuteBashInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Bash command executed successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExecuteBashOutput"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Session not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/code-mode/functions/details": {
       "post": {
         "tags": [
@@ -488,39 +426,6 @@
           },
           "message": {
             "type": "string"
-          }
-        }
-      },
-      "ExecuteBashInput": {
-        "type": "object",
-        "properties": {
-          "command": {
-            "type": "string",
-            "description": "Bash command to execute",
-            "default": ""
-          }
-        }
-      },
-      "ExecuteBashOutput": {
-        "type": "object",
-        "required": [
-          "exit_code",
-          "stdout",
-          "stderr"
-        ],
-        "properties": {
-          "exit_code": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Exit code of the bash command"
-          },
-          "stderr": {
-            "type": "string",
-            "description": "Standard error of executed bash command"
-          },
-          "stdout": {
-            "type": "string",
-            "description": "Standard output of executed bash command"
           }
         }
       },

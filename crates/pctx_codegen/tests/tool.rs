@@ -1,5 +1,5 @@
+use pctx_checker::check;
 use pctx_codegen::{RootSchema, Tool, ToolSet};
-use pctx_type_check_runtime::type_check;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -44,10 +44,10 @@ macro_rules! tool_test {
 
             let impl_code =
                 pctx_codegen::format::format_ts(&tool.ts_fn_impl(Some("test_server".into())));
-            let check_res = type_check(&impl_code).expect("failed typecheck");
+            let check_res = check(&impl_code, &[]).expect("failed typecheck");
 
             assert!(
-                check_res.success,
+                check_res.is_empty(),
                 "tool fn_impl failed typecheck: {check_res:?}"
             );
             insta::assert_snapshot!(format!("{}__fn_impl.ts", stringify!($test_name)), impl_code);

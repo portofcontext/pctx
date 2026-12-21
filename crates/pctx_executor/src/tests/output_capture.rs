@@ -1,7 +1,5 @@
-use super::serial;
 use crate::{ExecuteOptions, execute};
 
-#[serial]
 #[tokio::test]
 async fn test_execute_captures_stdout() {
     let code = r#"
@@ -26,7 +24,6 @@ export default "result";
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_execute_captures_stderr() {
     let code = r#"
@@ -45,7 +42,6 @@ export default "result";
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_execute_captures_both_stdout_and_stderr() {
     let code = r#"
@@ -71,7 +67,6 @@ export default "result";
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_execute_stderr_contains_type_error() {
     let code = r#"const x: number = "string";"#;
@@ -95,7 +90,6 @@ async fn test_execute_stderr_contains_type_error() {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_execute_stderr_contains_syntax_error() {
     let code = "async function run() { onst x = 5; return x; }";
@@ -119,7 +113,6 @@ async fn test_execute_stderr_contains_syntax_error() {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_execute_stderr_contains_transpilation_error() {
     // Missing closing brace
@@ -139,7 +132,6 @@ async fn test_execute_stderr_contains_transpilation_error() {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_execute_stderr_contains_runtime_error() {
     let code = r#"
@@ -165,7 +157,6 @@ throw new Error("Runtime failure");
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_execute_stdout_before_error() {
     let code = r#"
@@ -184,7 +175,6 @@ throw new Error("Then fails");
     // In the future, this could be improved by capturing output in real-time.
 }
 
-#[serial]
 #[tokio::test]
 async fn test_execute_multiline_stdout() {
     let code = r#"

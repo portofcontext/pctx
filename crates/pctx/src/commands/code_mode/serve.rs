@@ -82,7 +82,7 @@ impl ServeCmd {
             .max()
             .unwrap_or(0);
         let min_term_width = logo_max_length + 4;
-        let term_width = terminal_size().map(|(w, _)| w.0).unwrap_or_default() as usize;
+        let term_width = terminal_size().map_or_default(|(w, _)| w.0) as usize;
 
         if !self.no_banner && term_width >= min_term_width {
             let mut builder = Builder::default();

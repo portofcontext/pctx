@@ -100,15 +100,12 @@ fn render_header(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_widget(title_widget, chunks[0]);
 
     // Server URL — show "Copied!" for 2s after click, then URL
-    let copied = app
-        .copied_at
-        .map(|t| t.elapsed().as_secs() < 2)
-        .unwrap_or(false);
+    let copied = app.copied_at.is_some_and(|t| t.elapsed().as_secs() < 2);
     let url_span = if copied {
         Span::styled("Copied!", Style::default().fg(Color::LightGreen).bold())
     } else if app.server_ready {
         Span::styled(
-            format!("{}", app.get_server_url()),
+            app.get_server_url().clone(),
             Style::default().fg(Color::Blue),
         )
     } else {
@@ -164,7 +161,7 @@ fn render_tools_panel(f: &mut Frame, app: &mut App, area: Rect) {
     let title = format!("MCP Tools [{total_tools} total]");
 
     // Sort servers alphabetically by name
-    let mut sorted: Vec<ToolSet> = app.code_mode.tool_sets().iter().cloned().collect();
+    let mut sorted: Vec<ToolSet> = app.code_mode.tool_sets().to_vec();
     sorted.sort_by_key(|s| s.name.clone());
 
     if sorted.is_empty() {
@@ -229,7 +226,7 @@ fn render_tools_panel(f: &mut Frame, app: &mut App, area: Rect) {
                 (tool, usage_count)
             })
             .collect();
-        tools_with_usage.sort_by(|a, b| b.1.cmp(&a.1));
+        tools_with_usage.sort_by_key(|t| std::cmp::Reverse(t.1));
 
         // Track the starting index for this server's tools
         let tools_start_index = global_tool_index;
@@ -435,8 +432,8 @@ fn render_tool_detail(f: &mut Frame, app: &mut App, area: Rect) {
         for line in tool.types().lines() {
             lines.push(Line::from(format!("  {line}")));
         }
-        lines.push(Line::from(format!("")));
-        lines.push(Line::from(format!("")));
+        lines.push(Line::from(String::new()));
+        lines.push(Line::from(String::new()));
 
         // Apply scroll
         let visible_height = area.height.saturating_sub(2) as usize;

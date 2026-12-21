@@ -5,7 +5,7 @@
 [![Made by](https://img.shields.io/badge/MADE%20BY-Port%20of%20Context-1e40af.svg?style=for-the-badge&labelColor=0c4a6e)](https://portofcontext.com)
 
 [![NPM Version](https://img.shields.io/npm/v/%40portofcontext%2Fpctx)](https://www.npmjs.com/package/@portofcontext/pctx)
-[![Rust](https://img.shields.io/badge/rust-1.89%2B-green.svg)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.100%2B-green.svg)](https://www.rust-lang.org)
 [![Python](https://img.shields.io/pypi/v/pctx-client?color=blue)](https://pctx.readthedocs.io/en/latest/)
 
 </div>
@@ -145,8 +145,8 @@ console.log(`Found ${orders.length} orders`);
 
 ## Security
 
-- LLM generated code runs in an isolated [Deno](https://deno.com) sandbox that can only access the network hosts specified in the configuration file.
-- No filesystem, environment, network (beyond allowed hosts), or system access.
+- LLM generated code is type checked, then runs in an isolated [Boa](https://boajs.dev) JavaScript sandbox. Its only way out is calling the configured MCP tools.
+- No filesystem, environment, network, or system access.
 - MCP clients are authenticated in pctx. LLMs can never see your auth.
 
 ## Update

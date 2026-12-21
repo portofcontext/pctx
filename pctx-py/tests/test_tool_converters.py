@@ -14,7 +14,6 @@ from crewai.tools import BaseTool as CrewAIBaseTool
 from pydantic_ai.tools import Tool as PydanticAITool
 
 from pctx_client import Pctx
-from pctx_client.models import ToolDisclosure
 
 
 @pytest.fixture
@@ -321,159 +320,14 @@ class TestConverterIntegration:
         assert pydantic_names == expected_names
 
 
-# ============== Filesystem Mode Tests ==============
+# ============== Disclosure Tests ==============
 
 
-class TestFilesystemMode:
-    """Tests for filesystem mode ("fs") in all converters"""
-
-    def test_langchain_fs_mode_returns_two_tools(self, pctx_client):
-        """Test that langchain_tools("fs") returns exactly 2 tools"""
-        tools = pctx_client.langchain_tools(ToolDisclosure.FS)
-        assert isinstance(tools, list)
-        assert len(tools) == 2
-
-    def test_langchain_fs_mode_tool_names(self, pctx_client):
-        """Test that langchain_tools(ToolDisclosure.FS) returns execute_bash and execute_typescript"""
-        tools = pctx_client.langchain_tools(ToolDisclosure.FS)
-        names = {tool.name for tool in tools}
-        assert names == {"execute_bash", "execute_typescript"}
-
-    def test_langchain_fs_mode_tool_descriptions(self, pctx_client):
-        """Test that fs_mode tools have proper descriptions"""
-        tools = pctx_client.langchain_tools(ToolDisclosure.FS)
-        for tool in tools:
-            assert tool.description
-            assert len(tool.description) > 0
-            # Check that descriptions mention filesystem/SDK exploration
-            if tool.name == "execute_bash":
-                assert (
-                    "filesystem" in tool.description.lower()
-                    or "bash" in tool.description.lower()
-                )
-            elif tool.name == "execute_typescript":
-                assert (
-                    "typescript" in tool.description.lower()
-                    or "code" in tool.description.lower()
-                )
-
-    def test_crewai_fs_mode_returns_two_tools(self, pctx_client):
-        """Test that crewai_tools(ToolDisclosure.FS) returns exactly 2 tools"""
-        tools = pctx_client.crewai_tools(ToolDisclosure.FS)
-        assert isinstance(tools, list)
-        assert len(tools) == 2
-
-    def test_crewai_fs_mode_tool_names(self, pctx_client):
-        """Test that crewai_tools(ToolDisclosure.FS) returns execute_bash and execute_typescript"""
-        tools = pctx_client.crewai_tools(ToolDisclosure.FS)
-        names = {tool.name for tool in tools}
-        assert names == {"execute_bash", "execute_typescript"}
-
-    def test_crewai_fs_mode_tools_are_basetools(self, pctx_client):
-        """Test that fs_mode CrewAI tools are still BaseTool instances"""
-        tools = pctx_client.crewai_tools(ToolDisclosure.FS)
-        for tool in tools:
-            assert isinstance(tool, CrewAIBaseTool)
-
-    def test_crewai_fs_mode_tools_have_schemas(self, pctx_client):
-        """Test that fs_mode CrewAI tools have args_schema"""
-        tools = pctx_client.crewai_tools(ToolDisclosure.FS)
-        for tool in tools:
-            assert hasattr(tool, "args_schema")
-            assert tool.args_schema is not None
-
-    def test_openai_agents_fs_mode_returns_two_tools(self, pctx_client):
-        """Test that openai_agents_tools(ToolDisclosure.FS) returns exactly 2 tools"""
-        tools = pctx_client.openai_agents_tools(ToolDisclosure.FS)
-        assert isinstance(tools, list)
-        assert len(tools) == 2
-
-    def test_openai_agents_fs_mode_tool_names(self, pctx_client):
-        """Test that openai_agents_tools(ToolDisclosure.FS) returns execute_bash and execute_typescript"""
-        from agents import FunctionTool
-
-        tools = pctx_client.openai_agents_tools(ToolDisclosure.FS)
-        names = {tool.name for tool in tools}
-        assert names == {"execute_bash", "execute_typescript"}
-        # Verify they're still FunctionTool instances
-        for tool in tools:
-            assert isinstance(tool, FunctionTool)
-
-    def test_openai_agents_fs_mode_tool_schemas(self, pctx_client):
-        """Test that fs_mode OpenAI Agents tools have proper schemas"""
-        tools = pctx_client.openai_agents_tools(ToolDisclosure.FS)
-        for tool in tools:
-            params = tool.params_json_schema
-            assert params["type"] == "object"
-            assert "properties" in params
-            assert "required" in params
-            # execute_bash should have 'command' parameter
-            if tool.name == "execute_bash":
-                assert "command" in params["properties"]
-                assert "command" in params["required"]
-            # execute_typescript should have 'code' parameter
-            elif tool.name == "execute_typescript":
-                assert "code" in params["properties"]
-                assert "code" in params["required"]
-
-    def test_pydantic_ai_fs_mode_returns_two_tools(self, pctx_client):
-        """Test that pydantic_ai_tools(ToolDisclosure.FS) returns exactly 2 tools"""
-        tools = pctx_client.pydantic_ai_tools(ToolDisclosure.FS)
-        assert isinstance(tools, list)
-        assert len(tools) == 2
-
-    def test_pydantic_ai_fs_mode_tool_names(self, pctx_client):
-        """Test that pydantic_ai_tools(ToolDisclosure.FS) returns execute_bash and execute_typescript"""
-        tools = pctx_client.pydantic_ai_tools(ToolDisclosure.FS)
-        names = {tool.name for tool in tools}
-        assert names == {"execute_bash", "execute_typescript"}
-
-    def test_pydantic_ai_fs_mode_tools_are_pydantic_ai_tools(self, pctx_client):
-        """Test that fs_mode Pydantic AI tools are still Tool instances"""
-        tools = pctx_client.pydantic_ai_tools(ToolDisclosure.FS)
-        for tool in tools:
-            assert isinstance(tool, PydanticAITool)
-
-    def test_all_converters_fs_mode_consistency(self, pctx_client):
-        """Test that all converters return the same tool names in fs_mode"""
-        expected_names = {"execute_bash", "execute_typescript"}
-
-        # LangChain
-        langchain_names = {
-            tool.name for tool in pctx_client.langchain_tools(ToolDisclosure.FS)
-        }
-        assert langchain_names == expected_names
-
-        # CrewAI
-        crewai_names = {
-            tool.name for tool in pctx_client.crewai_tools(ToolDisclosure.FS)
-        }
-        assert crewai_names == expected_names
-
-        # OpenAI Agents
-        openai_names = {
-            tool.name for tool in pctx_client.openai_agents_tools(ToolDisclosure.FS)
-        }
-        assert openai_names == expected_names
-
-        # Pydantic AI
-        pydantic_names = {
-            tool.name for tool in pctx_client.pydantic_ai_tools(ToolDisclosure.FS)
-        }
-        assert pydantic_names == expected_names
-
-    def test_fs_mode_false_returns_standard_tools(self, pctx_client):
-        """Test that default mode returns standard tools, not fs tools"""
-        # Test default mode (list_get_execute)
-        tools = pctx_client.langchain_tools()
-        names = {tool.name for tool in tools}
-
-        # Should have standard tools
-        assert "list_functions" in names
-        assert "execute_typescript" in names
-
-        # Should NOT have fs-only tools
-        assert "execute_bash" not in names
+class TestDisclosure:
+    def test_filesystem_disclosure_is_rejected(self, pctx_client):
+        """The filesystem disclosure and execute_bash were removed"""
+        with pytest.raises(ValueError):
+            pctx_client.langchain_tools("filesystem")
 
 
 # ============== Custom Tool Descriptions Tests ==============
@@ -537,21 +391,3 @@ class TestCustomToolDescriptions:
         # Find the execute tool and check its description
         execute_tool = next(t for t in tools if t.name == "execute_typescript")
         assert execute_tool.description == "Custom execute description"
-
-    def test_langchain_fs_mode_custom_descriptions(self, pctx_client):
-        """Test that custom descriptions work with fs mode"""
-        custom_descriptions = {
-            "execute_bash": "Custom bash description",
-            "execute_typescript": "Custom typescript description",
-        }
-
-        tools = pctx_client.langchain_tools(
-            ToolDisclosure.FS, descriptions=custom_descriptions
-        )
-
-        # Check both tools have custom descriptions
-        bash_tool = next(t for t in tools if t.name == "execute_bash")
-        ts_tool = next(t for t in tools if t.name == "execute_typescript")
-
-        assert bash_tool.description == "Custom bash description"
-        assert ts_tool.description == "Custom typescript description"

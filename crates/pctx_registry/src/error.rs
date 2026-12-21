@@ -22,23 +22,3 @@ impl From<McpConnectionError> for RegistryError {
         Self::Connection(value.to_string())
     }
 }
-
-impl deno_error::JsErrorClass for RegistryError {
-    fn get_class(&self) -> std::borrow::Cow<'static, str> {
-        std::borrow::Cow::Borrowed("Error")
-    }
-
-    fn get_message(&self) -> std::borrow::Cow<'static, str> {
-        std::borrow::Cow::Owned(self.to_string())
-    }
-
-    fn get_additional_properties(
-        &self,
-    ) -> Box<dyn Iterator<Item = (std::borrow::Cow<'static, str>, deno_error::PropertyValue)>> {
-        Box::new(std::iter::empty())
-    }
-
-    fn get_ref(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
-        self
-    }
-}

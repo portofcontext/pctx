@@ -17,7 +17,6 @@ tool_descriptions/
 │   ├── search_functions.py
 │   ├── get_function_details.py
 │   ├── execute.py
-│   ├── execute_bash.py
 │   └── execute_typescript.py
 └── terminal/                   # Terminal style (exploratory, OpenClaw-inspired)
     ├── __init__.py
@@ -25,7 +24,6 @@ tool_descriptions/
     ├── search_functions.py
     ├── get_function_details.py
     ├── execute.py
-    ├── execute_bash.py
     └── execute_typescript.py
 ```
 
@@ -66,7 +64,4 @@ tools = pctx.langchain_tools(descriptions=TERMINAL_STYLE_DESCRIPTIONS)
 # Or write your own
 custom = {"execute_typescript": "Your description", "list_functions": "Another"}
 tools = pctx.langchain_tools(descriptions=custom)
-
-# Combine with different modes
-tools = pctx.langchain_tools("fs", descriptions={"execute_bash": "Custom bash"})
 ```

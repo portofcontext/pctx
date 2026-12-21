@@ -1,7 +1,7 @@
 # Tool call concurrency controls
 
 ## Problem
-Tool calls used to be dispatched **one at a time**: the Python client awaited each tool inside its WebSocket read loop, so it never read the next request until the current tool finished. Code fanning out with `Promise.all` took the *sum* of its calls instead of the slowest one. Everything above the client was already concurrent — the Deno op is `#[op2(async)]` ([invoke_ops.rs:13](../crates/pctx_code_execution_runtime/src/invoke_ops.rs#L13)), the registry holds no lock across its await ([registry.rs:241](../crates/pctx_registry/src/registry.rs#L241)), and the server gives each call its own request id and response channel ([ws_manager.rs:146](../crates/pctx_session_server/src/state/ws_manager.rs#L146)). The requests left the server together and queued at the client.
+Tool calls used to be dispatched **one at a time**: the Python client awaited each tool inside its WebSocket read loop, so it never read the next request until the current tool finished. Code fanning out with `Promise.all` took the *sum* of its calls instead of the slowest one. Everything above the client was already concurrent — the runtime's `invoke` op is async and the job executor polls pending calls together ([runtime.rs:334](../crates/pctx_executor/src/runtime.rs#L334)), the registry holds no lock across its await ([registry.rs:241](../crates/pctx_registry/src/registry.rs#L241)), and the server gives each call its own request id and response channel ([ws_manager.rs:146](../crates/pctx_session_server/src/state/ws_manager.rs#L146)). The requests left the server together and queued at the client.
 
 ## Current solution (shipped)
 [`_websocket_client.py`](../pctx-py/src/pctx_client/_websocket_client.py):

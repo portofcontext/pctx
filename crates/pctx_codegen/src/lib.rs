@@ -28,6 +28,10 @@ pub enum CodegenError {
 }
 
 /// Generates a code-safe docstring for the given string in Typescript
+///
+/// # Panics
+///
+/// Never in practice: the only `expect` is on a constant regex.
 pub fn ts_generate_docstring(content: &str) -> String {
     let mut lines = vec!["/**".to_string()];
 
@@ -35,7 +39,7 @@ pub fn ts_generate_docstring(content: &str) -> String {
     for line in content.split('\n') {
         // in the unlikely event that the description has a `*/`
         // ending the typescript docstring, we add escapes
-        lines.push(format!("* {}", replace_pat.replace_all(line, "*-/")))
+        lines.push(format!("* {}", replace_pat.replace_all(line, "*-/")));
     }
 
     lines.push("*/".into());

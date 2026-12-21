@@ -10,7 +10,6 @@ from typing_extensions import NotRequired
 from pctx_client._utils import HAS_SEARCH
 
 ToolName = Literal[
-    "execute_bash",
     "execute_typescript",
     "get_function_details",
     "list_functions",
@@ -18,12 +17,11 @@ ToolName = Literal[
 ]
 
 
-ToolDisclosureName = Literal["catalog", "filesystem"]
+ToolDisclosureName = Literal["catalog"]
 
 
 class ToolDisclosure(str, Enum):
     CATALOG = "catalog"
-    FS = "filesystem"
     # SIDECAR = "sidecar" # <--- not fully supported by session server yet
 
     def contains_tool(self, tool_name: str) -> bool:
@@ -36,11 +34,6 @@ class ToolDisclosure(str, Enum):
             if HAS_SEARCH:
                 allowed.add("search_functions")
             return tool_name in allowed
-        elif self == ToolDisclosure.FS:
-            return tool_name in {
-                "execute_bash",
-                "execute_typescript",
-            }
         # elif self == DisclosureStyle.SIDECAR:  # <--- not fully supported by session server yet
         #     return tool_name == "execute_typescript"
         else:
@@ -142,10 +135,6 @@ class GetFunctionDetailsOutput(BaseModel):
 
 class ExecuteTypescriptInput(BaseModel):
     code: str
-
-
-class ExecuteBashInput(BaseModel):
-    command: str
 
 
 class _SystemTime(BaseModel):
@@ -276,24 +265,6 @@ class ExecuteTypescriptOutput(BaseModel):
 ```json
 {json.dumps(self.output)}
 ```
-
-# STDOUT
-{self.stdout}
-
-# STDERR
-{self.stderr}
-"""
-
-
-class ExecuteBashOutput(BaseModel):
-    """Output from executing bash command"""
-
-    exit_code: int
-    stdout: str
-    stderr: str
-
-    def markdown(self) -> str:
-        return f"""Exit Code: {self.exit_code}
 
 # STDOUT
 {self.stdout}

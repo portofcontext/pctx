@@ -14,9 +14,9 @@ IMPORTANT RULES:
 - You MUST NOT call or export any functions from the root of the script, `run()` will be called automatically
 - ALWAYS batch multiple tool operations into ONE execute call
 - Functions MUST be called as 'Namespace.functionName'
-- Only registered SDK functions are available - no fetch(), fs, or other Node/Deno APIs
+- Only registered SDK functions are available - no fetch(), fs, or other Node APIs
 - Variables don't persist between executions
-- Code runs in an isolated Deno sandbox
+- Code runs in an isolated sandbox with no network, file system or imports
 
 TOKEN USAGE WARNING:
 - This tool could return LARGE responses if your code returns big objects

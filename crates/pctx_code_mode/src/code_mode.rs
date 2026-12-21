@@ -12,9 +12,9 @@ use tracing::{debug, info, instrument, trace, warn};
 use crate::{
     Error, Result,
     model::{
-        CallbackConfig, CallbackReport, CallbackWarning, ExecuteBashOutput,
-        ExecuteTypescriptOutput, FailedCallback, FunctionDetails, GetFunctionDetailsInput,
-        GetFunctionDetailsOutput, ListFunctionsOutput, ListedFunction,
+        CallbackConfig, CallbackReport, CallbackWarning, ExecuteTypescriptOutput, FailedCallback,
+        FunctionDetails, GetFunctionDetailsInput, GetFunctionDetailsOutput, ListFunctionsOutput,
+        ListedFunction,
     },
 };
 
@@ -26,19 +26,26 @@ pub struct CodeMode {
     // configurations
     servers: Vec<ServerConfig>,
     callbacks: Vec<CallbackConfig>,
-
-    // Virtual filesystem for just-bash exploration
-    virtual_fs: HashMap<String, String>,
 }
 
 impl CodeMode {
     // --------------- Builder functions ---------------
 
+    /// Builder form of [`Self::add_server`].
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::add_server`].
     pub async fn with_server(mut self, server: &ServerConfig) -> Result<Self> {
         self.add_server(server).await?;
         Ok(self)
     }
 
+    /// Builder form of [`Self::add_servers`].
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::add_servers`].
     pub async fn with_servers<'a>(
         mut self,
         servers: impl IntoIterator<Item = &'a ServerConfig>,
@@ -48,6 +55,11 @@ impl CodeMode {
         Ok(self)
     }
 
+    /// Builder form of [`Self::add_callback`].
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::add_callback`].
     pub fn with_callback(mut self, callback: &CallbackConfig) -> Result<Self> {
         self.add_callback(callback)?;
         Ok(self)
@@ -68,11 +80,22 @@ impl CodeMode {
 
     // --------------- Registrations functions ---------------
 
+    /// Connects to an MCP server and registers its tools, with a 30 s timeout.
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::add_servers`].
     pub async fn add_server(&mut self, server: &ServerConfig) -> Result<()> {
         self.add_servers([server], 30).await?;
         Ok(())
     }
 
+    /// Connects to MCP servers in parallel and registers their tools.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if any server fails to connect or list its tools, or takes longer than
+    /// `timeout_secs`.
     pub async fn add_servers<'a>(
         &mut self,
         servers: impl IntoIterator<Item = &'a ServerConfig>,
@@ -91,7 +114,7 @@ impl CodeMode {
                     Err(_) => Err(Error::Message(format!(
                         "Registration timed out after {}s for MCP server {} ({})",
                         timeout.as_secs(),
-                        &server.name,
+                        server.name,
                         server.display_target()
                     ))),
                 }
@@ -112,7 +135,7 @@ impl CodeMode {
         // check for ToolSet conflicts & add to self
         for (tool_set, server_cfg) in results {
             self.add_tool_set(tool_set)?;
-            self.servers.push(server_cfg)
+            self.servers.push(server_cfg);
         }
 
         Ok(())
@@ -144,7 +167,7 @@ impl CodeMode {
                     .map_err(|e| {
                         Error::Message(format!(
                             "Failed parsing inputSchema as json schema for tool `{}`: {e}",
-                            &mcp_tool.name
+                            mcp_tool.name
                         ))
                     })?;
             let output_schema = if let Some(o) = &mcp_tool.output_schema {
@@ -152,7 +175,7 @@ impl CodeMode {
                     serde_json::from_value::<pctx_codegen::RootSchema>(json!(o)).map_err(|e| {
                         Error::Message(format!(
                             "Failed parsing outputSchema as json schema for tool `{}`: {e}",
-                            &mcp_tool.name
+                            mcp_tool.name
                         ))
                     })?,
                 )
@@ -227,6 +250,11 @@ impl CodeMode {
     ///
     /// Returns the reasons, if any, the tool's types had to be degraded to `any`
     /// — the tool is still registered and callable.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the tool set already has a tool with this name, or the callback's
+    /// input or output schema isn't valid JSON Schema.
     pub fn add_callback(&mut self, callback: &CallbackConfig) -> Result<Vec<String>> {
         debug!(callback =? callback.id(), "Adding callback tool {}", callback.id());
 
@@ -247,7 +275,7 @@ impl CodeMode {
             return Err(Error::Message(format!(
                 "ToolSet `{}` already has a tool with name `{}`. Tool names must be unique within tool sets",
                 tool_set.name.as_deref().unwrap_or_default(),
-                &callback.name
+                callback.name
             )));
         }
 
@@ -258,7 +286,7 @@ impl CodeMode {
         .map_err(|e| {
             Error::Message(format!(
                 "Failed parsing inputSchema as json schema for tool `{}`: {e}",
-                &callback.name
+                callback.name
             ))
         })?;
         let output_schema = if let Some(o) = &callback.output_schema {
@@ -266,7 +294,7 @@ impl CodeMode {
                 serde_json::from_value::<pctx_codegen::RootSchema>(json!(o)).map_err(|e| {
                     Error::Message(format!(
                         "Failed parsing outputSchema as json schema for tool `{}`: {e}",
-                        &callback.name
+                        callback.name
                     ))
                 })?,
             )
@@ -284,11 +312,15 @@ impl CodeMode {
         // add tool & it's configuration
         tool_set.tools.push(tool);
         self.callbacks.push(callback.clone());
-        self.refresh_virtual_fs();
 
         Ok(degraded)
     }
 
+    /// Adds a tool set.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a tool set with the same name already exists.
     pub fn add_tool_set(&mut self, tool_set: ToolSet) -> Result<()> {
         if self.tool_sets.iter().any(|t| t.name == tool_set.name) {
             return Err(Error::Message(format!(
@@ -298,105 +330,28 @@ impl CodeMode {
         }
 
         self.tool_sets.push(tool_set);
-        self.refresh_virtual_fs();
 
         Ok(())
     }
 
-    /// Regenerates the virtual filesystem from current tool_sets
-    fn refresh_virtual_fs(&mut self) {
-        self.virtual_fs = self
-            .load_tools_into_bashable_filesystem()
-            .unwrap_or_default();
-    }
-
-    /// Initializes code mode interface into the filesystem
-    /// Returns a map of virtual file paths to their contents for use with just-bash
-    pub fn load_tools_into_bashable_filesystem(&self) -> Result<HashMap<String, String>> {
-        let mut files = HashMap::new();
-
-        // Token-efficient README. Shell-doc style: one .d.ts path per line under each
-        // namespace section. Each .d.ts contains: InputType, OutputType, async fn signature.
-        let mut readme = String::from(
-            "# TypeScript SDK\n\
-             Usage: `Namespace.fn({ params })` — each .d.ts has the InputType, OutputType, and fn signature.\n\
-             `cat <path>.d.ts` before calling — param names cannot be inferred.\n\n",
-        );
-
-        for tool_set in &self.tool_sets {
-            if tool_set.tools.is_empty() {
-                continue;
-            }
-
-            // e.g. "## Tools"
-            readme.push_str(&format!("## {}\n", tool_set.pascal_namespace()));
-
-            // One line per function: "Namespace/fn.d.ts  # description"
-            // `cat` omitted since it's stated once in the header above.
-            let func_list: Vec<String> = tool_set
-                .tools
-                .iter()
-                .map(|tool| {
-                    let desc = tool
-                        .description
-                        .as_deref()
-                        .unwrap_or("")
-                        .lines()
-                        .next()
-                        .unwrap_or("")
-                        .to_lowercase();
-
-                    // Create file for this function under /sdk/
-                    let tool_file_path =
-                        format!("/sdk/{}/{}.d.ts", tool_set.pascal_namespace(), tool.fn_name);
-                    let tool_code = tool.ts_fn_signature(true);
-                    let formatted = pctx_codegen::format::format_d_ts(&tool_code);
-                    files.insert(tool_file_path, formatted);
-
-                    if desc.is_empty() {
-                        format!("{}/{}.d.ts", tool_set.pascal_namespace(), tool.fn_name)
-                    } else {
-                        format!(
-                            "{}/{}.d.ts  # {}",
-                            tool_set.pascal_namespace(),
-                            tool.fn_name,
-                            desc
-                        )
-                    }
-                })
-                .collect();
-
-            readme.push_str(&format!("{}\n\n", func_list.join("\n")));
-        }
-
-        files.insert("/sdk/README.md".to_string(), readme);
-
-        Ok(files)
-    }
-
     // --------------- Accessor functions ---------------
 
-    /// Returns an immutable reference to the registered ToolSets
+    /// Returns an immutable reference to the registered `ToolSets`
     pub fn tool_sets(&self) -> &[pctx_codegen::ToolSet] {
         &self.tool_sets
     }
 
-    /// Returns an immutable reference to the registered ToolSets
+    /// Returns an immutable reference to the registered `ToolSets`
     /// representing upstream servers
     pub fn server_tool_sets(&self) -> Vec<(&ServerConfig, &pctx_codegen::ToolSet)> {
         // let server_names: Vec<&str> = self.servers.iter().map(|s| s.0.name.as_str()).collect();
         self.tool_sets
             .iter()
             .filter_map(|ts| {
-                if let Some(server_cfg) = self
-                    .servers
+                self.servers
                     .iter()
                     .find(|s| Some(s.name.as_str()) == ts.name.as_deref())
-                {
-                    Some((server_cfg, ts))
-                } else {
-                    None
-                }
+                    .map(|server_cfg| (server_cfg, ts))
                 // ts.name
                 //     .as_deref()
                 //     .is_some_and(|n| server_names.contains(&n))
@@ -414,13 +369,12 @@ impl CodeMode {
         &self.callbacks
     }
 
-    /// Returns an immutable reference to the virtual filesystem
-    /// This contains .d.ts files, README.md, and index.d.ts for just-bash exploration
-    pub fn virtual_fs(&self) -> &HashMap<String, String> {
-        &self.virtual_fs
-    }
-
     // --------------- Utilities ---------------
+    /// Builds a registry with every registered MCP server.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if two servers have the same name or register the same tool id.
     pub fn default_registry(&self) -> Result<PctxRegistry> {
         let registry = PctxRegistry::default();
 
@@ -460,7 +414,10 @@ impl CodeMode {
     }
 
     /// Gets the full typed interface for the requested functions
-    pub fn get_function_details(&self, input: GetFunctionDetailsInput) -> GetFunctionDetailsOutput {
+    pub fn get_function_details(
+        &self,
+        input: &GetFunctionDetailsInput,
+    ) -> GetFunctionDetailsOutput {
         // sort by mod
         let mut by_mod: HashMap<String, HashSet<String>> = HashMap::default();
         for fn_id in &input.functions {
@@ -509,86 +466,15 @@ impl CodeMode {
             pctx_codegen::format::format_d_ts(&namespaces.join("\n\n"))
         };
 
-        GetFunctionDetailsOutput { code, functions }
+        GetFunctionDetailsOutput { functions, code }
     }
 
-    /// Execute bash commands directly in the virtual filesystem
-    #[instrument(skip(self), err)]
-    pub async fn execute_bash(&self, command: &str) -> Result<ExecuteBashOutput> {
-        debug!(command = %command, "Executing bash command");
-
-        // Wrap bash command in async IIFE and export the result
-        // The result from bashFs.exec() contains: { stdout: string, stderr: string, exitCode: number }
-        let to_execute = format!(
-            r#"// Initialize bash filesystem with tool definitions
-const bashFs = new justBash({{
-    files: {virtual_fs_json},
-    cwd: "/sdk",
-}});
-
-// Execute the bash command in an async IIFE
-const result = await (async () => {{
-    return await bashFs.exec({command});
-}})();
-
-export default result;"#,
-            virtual_fs_json = json!(self.virtual_fs),
-            command = json!(command),
-        );
-
-        debug!(to_execute = %to_execute, "Executing bash in sandbox");
-
-        let execution_res =
-            pctx_executor::execute(&to_execute, pctx_executor::ExecuteOptions::new()).await?;
-
-        // Extract stdout and stderr from the bash result object
-        // The output field contains the result object: { stdout, stderr, exitCode }
-        let (stdout, stderr, exit_code) = if execution_res.success {
-            if let Some(output_value) = &execution_res.output {
-                if let Some(result_obj) = output_value.as_object() {
-                    let stdout = result_obj
-                        .get("stdout")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let stderr = result_obj
-                        .get("stderr")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let exit_code = result_obj
-                        .get("exitCode")
-                        .and_then(|v| v.as_i64())
-                        .unwrap_or(0);
-                    (stdout, stderr, exit_code)
-                } else {
-                    (String::new(), String::new(), 0)
-                }
-            } else {
-                (String::new(), String::new(), 0)
-            }
-        } else {
-            // If execution failed at the TypeScript level, use the execution error
-            (String::new(), execution_res.stderr.clone(), 1)
-        };
-
-        if exit_code == 0 {
-            debug!("Bash execution completed successfully");
-        } else {
-            warn!("Bash execution failed with exit code {exit_code}: {stderr}");
-        }
-
-        let output = ExecuteBashOutput {
-            exit_code,
-            stdout,
-            stderr,
-        };
-        debug!("Bash execution result:\n{output}");
-
-        Ok(output)
-    }
-
-    /// Execute TypeScript code with access to registered tools and virtual filesystem
+    /// Execute TypeScript code with access to registered tools
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the default registry can't be built, or `registry` is missing tools
+    /// that code mode has registered.
     #[instrument(skip(self, registry, code), err)]
     pub async fn execute_typescript(
         &self,
@@ -620,7 +506,11 @@ export default result;"#,
 
         // confirm all configured tool IDs the CodeMode interface have
         // registered actions
-        let all_ids: Vec<String> = self.tool_sets.iter().flat_map(|ts| ts.tool_ids()).collect();
+        let all_ids: Vec<String> = self
+            .tool_sets
+            .iter()
+            .flat_map(pctx_codegen::ToolSet::tool_ids)
+            .collect();
         let missing_ids: Vec<String> = all_ids
             .iter()
             .filter_map(|c| {
@@ -638,7 +528,7 @@ export default result;"#,
         }
 
         let to_execute = match disclosure {
-            ToolDisclosure::Catalog | ToolDisclosure::Filesystem => {
+            ToolDisclosure::Catalog => {
                 // generate the full script to be executed
                 let namespaces: Vec<String> = self
                     .tool_sets

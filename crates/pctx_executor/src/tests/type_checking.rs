@@ -1,7 +1,5 @@
-use super::serial;
 use crate::{ExecuteOptions, execute};
 
-#[serial]
 #[tokio::test]
 async fn test_execute_with_type_error() {
     let code = r#"const x: number = "string";"#;
@@ -20,7 +18,6 @@ async fn test_execute_with_type_error() {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_check_valid_typescript() {
     let code = r#"const greeting: string = "Hello, World!";
@@ -41,7 +38,6 @@ export default greeting;"#;
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_check_type_mismatch() {
     let code = r#"const x: number = "string""#;
@@ -68,7 +64,6 @@ async fn test_check_type_mismatch() {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_check_syntax_error() {
     let code = r"const x: string =";
@@ -80,7 +75,6 @@ async fn test_check_syntax_error() {
     }
 }
 
-#[serial]
 #[tokio::test]
 async fn test_nested_object_type_mismatch() {
     let code = r#"
@@ -116,7 +110,6 @@ const user: User = {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_function_signature_mismatch() {
     let code = r#"
@@ -142,7 +135,6 @@ const result: number = greet("Alice");  // Type error
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_undeclared_variable() {
     // Note: console.log itself is filtered (TS2580), but undeclaredVariable should fail
@@ -179,7 +171,6 @@ async fn test_undeclared_variable() {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_comprehensive_es2020_types() {
     // Comprehensive test for all essential ES2020 types
@@ -269,7 +260,6 @@ export default "all types work";
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_rich_diagnostic_output_without_original_code() {
     let code = r#"
@@ -303,7 +293,6 @@ async function run() {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_async_function_with_array_operations() {
     let code = r#"
@@ -333,7 +322,6 @@ async function run() {
     );
 }
 
-#[serial]
 #[tokio::test]
 async fn test_promise_string_to_number_mismatch() {
     let code = r#"

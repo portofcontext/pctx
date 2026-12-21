@@ -48,7 +48,7 @@ impl LogEntry {
         )];
         if level <= LogLevel::Debug {
             parts.push(Span::styled(
-                format!("{} ", &self.target),
+                format!("{} ", self.target),
                 Style::default().dark_gray(),
             ));
         }

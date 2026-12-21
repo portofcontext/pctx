@@ -5,6 +5,7 @@
 - Write access to the repository
 - Ability to trigger GitHub Actions workflows
 - Access to publish to crates.io
+- Go (see [`.go-version`](.go-version)) and git, to build `pctx_checker`
 
 ## Release Workflow
 
@@ -20,7 +21,7 @@ Publish the Rust library crates first, so the binary release is built from the s
 make publish-crates
 ```
 
-This runs locally using `cargo-smart-release` to handle multi-crate dependencies.
+This runs locally using `cargo-smart-release` to handle multi-crate dependencies. It publishes them in dependency order: `pctx_checker` before `pctx_executor`, and `pctx_executor` before `pctx_code_mode`.
 
 #### 2. Prepare the Release
 
@@ -163,6 +164,10 @@ pctx is built for the following platforms:
 - **Linux**: x86_64 (glibc and musl), aarch64 (glibc and musl)
 - **macOS**: x86_64 (Intel), aarch64 (Apple Silicon)
 - **Windows**: x86_64 (MSVC)
+
+Every target is built natively on its own runner, because cgo can't cross-compile the Go checker. `dist-workspace.toml` sets the runners (`github-custom-runners`) and `.github/build-setup.yml` holds the extra build steps (Go, NASM on Windows); `release.yml` is generated from them, so run `dist generate` after changing either and never edit `release.yml` by hand. `.cargo/config.toml` holds the settings every build shares: static C runtime on Windows, macOS 13.0 minimum, `musl-gcc` for musl.
+
+The glibc builds run in `manylinux_2_28` containers, so the binaries need at most glibc 2.28. The `targets` job in `ci.yaml` builds every target the same way on each pull request, checks what the binary links (`scripts/check-linkage.sh`), and runs it with an empty environment (`scripts/smoke-binary.sh`).
 
 ## Best Practices
 

@@ -1,0 +1,20 @@
+[package]
+name = "pctx_checker"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "TypeScript type checking for pctx scripts using the TypeScript native checker"
+keywords = ["typescript", "type-checking", "pctx"]
+categories = ["development-tools"]
+links = "tsgo"
+build = "build.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

@@ -4,7 +4,8 @@ members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.89"
+# Keep in step with rust-toolchain.toml.
+rust-version = "1.100"
 license = "MIT"
 repository = "https://github.com/portofcontext/pctx"
 
@@ -14,7 +15,7 @@ tokio = "1"
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 
 # Web framework
@@ -44,13 +45,11 @@ url = "2"
 chrono = "0.4"
 indexmap = "2"
 
-# Deno runtime
-deno_core = { version = "0.412", features = ["include_icu_data"] }
-deno_ast = "0.53.3"
-deno_error = "=0.7.1"
-deno_resolver = "0.90"
-node_resolver = "0.97"
-sys_traits = "0.1"
+# Script runtime
+boa_engine = "0.22"
+boa_runtime = { version = "0.22", default-features = false }
+oxc = { version = "0.156", features = ["transformer", "codegen", "semantic"] }
+
 
 [workspace.lints.rust]
 unreachable_pub = "warn"
@@ -67,6 +66,8 @@ module_name_repetitions = "allow"
 must_use_candidate = "allow"
 similar_names = "allow"
 too_many_lines = "allow"
+# Its `assert_eq!(x, [])` rewrite needs a type annotation, and for `!is_empty()` shows nothing useful.
+assert_is_empty = "allow"
 
 [profile.release]
 opt-level = 3

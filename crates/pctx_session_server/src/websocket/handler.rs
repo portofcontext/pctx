@@ -29,7 +29,7 @@ use rmcp::{
 };
 use serde_json::json;
 use tokio::sync::mpsc;
-use tracing::{debug, error, info, trace, warn};
+use tracing::{Instrument, debug, error, info, trace, warn};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -276,88 +276,67 @@ async fn handle_execute_code_request<B: PctxSessionBackend>(
         execution_id = %execution_id,
     );
 
-    tokio::spawn(async move {
-        let code_mode_clone = code_mode.clone();
-        let code_to_exec = params.code.clone();
+    tokio::spawn(
+        async move {
+            // The executor runs the script on its own thread; tool calls run on this runtime, so
+            // MCP connections opened during the run outlive it and can be pooled.
+            let output = code_mode
+                .execute_typescript(&params.code, params.disclosure, Some(registry))
+                .await;
 
-        let output = tokio::task::spawn_blocking(move || -> Result<_, anyhow::Error> {
-            let _guard = execution_span.enter();
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| anyhow::anyhow!("Failed to create runtime: {e}"))?;
-
-            rt.block_on(code_mode_clone.execute_typescript(
-                &code_to_exec,
-                params.disclosure,
-                Some(registry),
-            ))
-            .map_err(|e| anyhow::anyhow!("Execution error: {e}"))
-        })
-        .await;
-
-        let (msg, execution_res) = match output {
-            Ok(Ok(mut exec_output)) => {
-                // Keep the response within the WebSocket frame limit before sending.
-                bound_response_size(&mut exec_output);
-                if let Err(e) = state
-                    .backend
-                    .set_pool(code_mode_session_id, exec_output.registry.pool())
-                    .await
-                {
-                    error!("Failed to cache MCP connection pool: {e}");
+            let (msg, execution_res) = match output {
+                Ok(mut exec_output) => {
+                    // Keep the response within the WebSocket frame limit before sending.
+                    bound_response_size(&mut exec_output);
+                    if let Err(e) = state
+                        .backend
+                        .set_pool(code_mode_session_id, exec_output.registry.pool())
+                        .await
+                    {
+                        error!("Failed to cache MCP connection pool: {e}");
+                    }
+                    (
+                        WsJsonRpcMessage::response(
+                            PctxJsonRpcResponse::ExecuteCode(exec_output.clone()),
+                            req_id,
+                        ),
+                        Ok(exec_output),
+                    )
                 }
-                (
-                    WsJsonRpcMessage::response(
-                        PctxJsonRpcResponse::ExecuteCode(exec_output.clone()),
-                        req_id,
+                Err(e) => (
+                    WsJsonRpcMessage::error(
+                        ErrorData {
+                            code: ErrorCode::INTERNAL_ERROR,
+                            message: format!("Execution failed: {e}").into(),
+                            data: None,
+                        },
+                        Some(req_id),
                     ),
-                    Ok(exec_output),
-                )
-            }
-            Ok(Err(e)) => (
-                WsJsonRpcMessage::error(
-                    ErrorData {
-                        code: ErrorCode::INTERNAL_ERROR,
-                        message: format!("Execution failed: {e}").into(),
-                        data: None,
-                    },
-                    Some(req_id),
+                    Err(anyhow!(e)),
                 ),
-                Err(anyhow!(e)),
-            ),
-            Err(e) => (
-                WsJsonRpcMessage::error(
-                    ErrorData {
-                        code: ErrorCode::INTERNAL_ERROR,
-                        message: format!("Task join failed: {e}").into(),
-                        data: None,
-                    },
-                    Some(req_id),
-                ),
-                Err(anyhow!(e)),
-            ),
-        };
+            };
 
-        if let Err(e) = state
-            .backend
-            .post_execution(
-                code_mode_session_id,
-                execution_id,
-                code_mode,
-                ExecuteTypescriptInput {
-                    code: params.code.clone(),
-                },
-                execution_res,
-            )
-            .await
-        {
-            error!("Failed to post_execution hook: {e}");
+            if let Err(e) = state
+                .backend
+                .post_execution(
+                    code_mode_session_id,
+                    execution_id,
+                    code_mode,
+                    ExecuteTypescriptInput {
+                        code: params.code.clone(),
+                    },
+                    execution_res,
+                )
+                .await
+            {
+                error!("Failed to post_execution hook: {e}");
+            }
+            if let Err(e) = sender.send(msg) {
+                error!("Failed to send response: {e}");
+            }
         }
-        if let Err(e) = sender.send(msg) {
-            error!("Failed to send response: {e}");
-        }
-    });
+        .instrument(execution_span),
+    );
 
     Ok(())
 }
