@@ -39,6 +39,9 @@ tracing-opentelemetry = "0.32"
 thiserror = "2"
 anyhow = "1"
 
+# Testing
+datatest-stable = "0.3"
+
 # Utilities
 shlex = "1"
 url = "2"

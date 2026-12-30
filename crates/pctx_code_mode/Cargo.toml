@@ -31,6 +31,13 @@ schemars = "1"
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 anyhow = "1"
+datatest-stable = { workspace = true }
+pctx_fixtures = { path = "../pctx_fixtures" }
+
+# Every script in crates/pctx_fixtures/scripts, in process. pctx-integration runs them against the binary.
+[[test]]
+name = "fixtures"
+harness = false
 
 [lints]
 workspace = true

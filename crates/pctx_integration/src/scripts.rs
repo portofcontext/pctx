@@ -1,0 +1,68 @@
+//! The script fixtures (`crates/pctx_fixtures/scripts`, checked by `pctx_fixtures`) through
+//! `execute_typescript`. `pctx_code_mode/tests/fixtures.rs` runs the same files in process.
+//!
+//! One `pctx code-mode start --stdio` process runs every fixture in turn, then two scripts that
+//! check that globals don't leak from one run to the next.
+
+use std::path::Path;
+
+use anyhow::{Context, bail};
+use pctx_fixtures::{Observed, ledger};
+use serde_json::json;
+
+use crate::{
+    pctx::{self, Pctx},
+    report::Report,
+    upstream,
+};
+
+pub(crate) async fn run(bin: &str, fixtures: &str) -> anyhow::Result<()> {
+    let fixtures = Path::new(fixtures);
+    let scripts = pctx_fixtures::scripts(fixtures)
+        .with_context(|| format!("can't read fixtures in {}", fixtures.display()))?;
+    if scripts.is_empty() {
+        bail!("no fixtures in {}", fixtures.display());
+    }
+
+    let pctx = Pctx::new(bin)?;
+    let url = upstream::serve_http().await?;
+    let config = pctx::write_config(
+        &pctx.dir,
+        "pctx.json",
+        "catalog",
+        &json!([{"name": ledger::NAMESPACE, "url": url}]),
+    )?;
+    let client = pctx.stdio(&config).await?;
+
+    let mut report = Report::default();
+    for script in &scripts {
+        let name = script.strip_prefix(fixtures).unwrap_or(script);
+        let name = name.to_string_lossy().replace('\\', "/");
+        report.check(&name, fixture(&client, script)).await;
+    }
+    report
+        .check("globals don't leak between runs", no_leak(&client))
+        .await;
+    client.cancel().await?;
+    report.finish()
+}
+
+async fn fixture(client: &pctx::Client, script: &Path) -> anyhow::Result<()> {
+    let source = std::fs::read_to_string(script)?;
+    let observed = Observed::from_markdown(&pctx::execute(client, &source).await?)
+        .map_err(anyhow::Error::msg)?;
+    pctx_fixtures::check(&source, &observed).map_err(anyhow::Error::msg)
+}
+
+async fn no_leak(client: &pctx::Client) -> anyhow::Result<()> {
+    let set = "async function run() { (globalThis as any).leaked = 1; return typeof (globalThis as any).leaked; }";
+    let get = "async function run() { return typeof (globalThis as any).leaked; }";
+    for (code, expected) in [(set, "number"), (get, "undefined")] {
+        let observed = Observed::from_markdown(&pctx::execute(client, code).await?)
+            .map_err(anyhow::Error::msg)?;
+        if !observed.success || observed.output != json!(expected) {
+            bail!("expected {expected:?}\n{observed}");
+        }
+    }
+    Ok(())
+}
