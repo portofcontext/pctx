@@ -4,7 +4,10 @@
 //! One `pctx code-mode start --stdio` process runs every fixture in turn, then two scripts that
 //! check that globals don't leak from one run to the next.
 
-use std::path::Path;
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use anyhow::{Context, bail};
 use pctx_fixtures::{Observed, ledger};
@@ -49,8 +52,9 @@ pub(crate) async fn run(bin: &str, fixtures: &str) -> anyhow::Result<()> {
 
 async fn fixture(client: &pctx::Client, script: &Path) -> anyhow::Result<()> {
     let source = std::fs::read_to_string(script)?;
-    let observed = Observed::from_markdown(&pctx::execute(client, &source).await?)
-        .map_err(anyhow::Error::msg)?;
+    let started = Instant::now();
+    let text = pctx::execute(client, &source).await?;
+    let observed = Observed::from_markdown(&text, started.elapsed()).map_err(anyhow::Error::msg)?;
     pctx_fixtures::check(&source, &observed).map_err(anyhow::Error::msg)
 }
 
@@ -58,8 +62,9 @@ async fn no_leak(client: &pctx::Client) -> anyhow::Result<()> {
     let set = "async function run() { (globalThis as any).leaked = 1; return typeof (globalThis as any).leaked; }";
     let get = "async function run() { return typeof (globalThis as any).leaked; }";
     for (code, expected) in [(set, "number"), (get, "undefined")] {
-        let observed = Observed::from_markdown(&pctx::execute(client, code).await?)
-            .map_err(anyhow::Error::msg)?;
+        let text = pctx::execute(client, code).await?;
+        let observed =
+            Observed::from_markdown(&text, Duration::ZERO).map_err(anyhow::Error::msg)?;
         if !observed.success || observed.output != json!(expected) {
             bail!("expected {expected:?}\n{observed}");
         }

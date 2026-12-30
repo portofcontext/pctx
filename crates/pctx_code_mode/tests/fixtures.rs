@@ -42,6 +42,7 @@ fn run_fixture(_path: &Path, source: String) -> datatest_stable::Result<()> {
             )?;
         }
 
+        let started = std::time::Instant::now();
         let result = code_mode
             .execute_typescript(&source, ToolDisclosure::Catalog, Some(registry))
             .await?;
@@ -50,6 +51,7 @@ fn run_fixture(_path: &Path, source: String) -> datatest_stable::Result<()> {
             output: result.output.unwrap_or_default(),
             stdout: result.stdout,
             stderr: result.stderr,
+            elapsed_ms: started.elapsed().as_millis() as u64,
         };
         pctx_fixtures::check(&source, &observed)?;
         Ok(())

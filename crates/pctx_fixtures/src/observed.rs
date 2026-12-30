@@ -1,4 +1,4 @@
-use std::fmt::Display;
+use std::{fmt::Display, time::Duration};
 
 use serde_json::Value;
 
@@ -10,6 +10,8 @@ pub struct Observed {
     pub output: Value,
     pub stdout: String,
     pub stderr: String,
+    /// How long the run took, as the caller measured it.
+    pub elapsed_ms: u64,
 }
 
 /// A type error, parsed from the `Line L, Column C, TSnnnn: message` lines in stderr.
@@ -26,12 +28,13 @@ const STDOUT: &str = "\n```\n\n# STDOUT\n";
 const STDERR: &str = "\n\n# STDERR\n";
 
 impl Observed {
-    /// Parses the text of an `execute_typescript` result (`ExecuteTypescriptOutput::markdown`).
+    /// Parses the text of an `execute_typescript` result (`ExecuteTypescriptOutput::markdown`),
+    /// from a run that took `elapsed`.
     ///
     /// # Errors
     ///
     /// Returns an error if the text isn't in that format.
-    pub fn from_markdown(text: &str) -> Result<Self, String> {
+    pub fn from_markdown(text: &str, elapsed: Duration) -> Result<Self, String> {
         let bad = || format!("not an execute_typescript result:\n{text}");
         let rest = text.strip_prefix(SUCCESS).ok_or_else(bad)?;
         let (success, rest) = rest.split_once(RETURN_VALUE).ok_or_else(bad)?;
@@ -42,6 +45,7 @@ impl Observed {
             output: serde_json::from_str(output).map_err(|_| bad())?,
             stdout: stdout.to_string(),
             stderr: stderr.strip_suffix('\n').unwrap_or(stderr).to_string(),
+            elapsed_ms: elapsed.as_millis() as u64,
         })
     }
 
@@ -76,8 +80,8 @@ impl Display for Observed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "  success: {}\n  output: {}\n  stdout: {:?}\n  stderr: {:?}",
-            self.success, self.output, self.stdout, self.stderr
+            "  success: {}\n  output: {}\n  stdout: {:?}\n  stderr: {:?}\n  elapsed: {} ms",
+            self.success, self.output, self.stdout, self.stderr, self.elapsed_ms
         )
     }
 }
@@ -89,7 +93,7 @@ mod tests {
     #[test]
     fn parses_markdown() {
         let text = "Code Executed Successfully: false\n\n# Return Value\n```json\n{\n  \"a\": 1\n}\n```\n\n# STDOUT\nhi\nthere\n\n# STDERR\nLine 3, Column 9, TS2322: Type 'string' is not assignable to type 'number'.\nTS1005: ';' expected.\n";
-        let observed = Observed::from_markdown(text).unwrap();
+        let observed = Observed::from_markdown(text, Duration::from_millis(7)).unwrap();
         assert_eq!(
             observed,
             Observed {
@@ -97,6 +101,7 @@ mod tests {
                 output: serde_json::json!({"a": 1}),
                 stdout: "hi\nthere".into(),
                 stderr: "Line 3, Column 9, TS2322: Type 'string' is not assignable to type 'number'.\nTS1005: ';' expected.".into(),
+                elapsed_ms: 7,
             }
         );
         assert_eq!(

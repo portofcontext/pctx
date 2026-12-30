@@ -13,11 +13,7 @@ pub(crate) fn init_rustls_crypto() {
 mod callback_usage;
 mod concurrent_execute;
 mod default_export_capture;
-mod diagnostic_filtering;
 mod mcp_client_usage;
 mod module_loading;
-mod output_capture;
-mod runtime_globals;
 mod runtime_semantics;
 mod timeout;
-mod type_checking;

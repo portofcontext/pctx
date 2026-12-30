@@ -1,4 +1,5 @@
-//! Sandboxed code must not be able to load modules: no host files, no remote code.
+//! Sandboxed code must not be able to load host files. Remote and inline imports are fixture
+//! `crates/pctx_fixtures/scripts/run/36_remote_and_inline_imports.ts`.
 
 use std::io::Write;
 
@@ -98,19 +99,4 @@ async fn test_host_file_existence_is_not_observable() {
             .map(|e| e.replace(&missing, "<spec>")),
         "errors for existing and missing files should be indistinguishable"
     );
-}
-
-#[tokio::test]
-async fn test_cannot_import_remote_or_inline_modules() {
-    for specifier in [
-        "https://example.com/mod.js",
-        "http://127.0.0.1:1/mod.js",
-        "data:text/javascript,export default 42",
-        "node:fs",
-        "npm:left-pad",
-        "jsr:@std/path",
-    ] {
-        let output = try_import(specifier, false).await;
-        assert_rejected(specifier, &output);
-    }
 }

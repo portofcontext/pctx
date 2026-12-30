@@ -20,6 +20,9 @@ pub struct Expect {
     /// Text that must not appear in stdout, stderr or the output.
     #[serde(default)]
     pub excludes: Vec<String>,
+    /// The longest the run may take, for scripts that must finish without waiting for the
+    /// 120 s timeout.
+    pub max_ms: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,6 +111,14 @@ impl Expect {
             if !all.contains(text.as_str()) {
                 problems.push(format!("missing {text:?}"));
             }
+        }
+        if let Some(max) = self.max_ms
+            && observed.elapsed_ms > max
+        {
+            problems.push(format!(
+                "took {} ms, expected at most {max} ms",
+                observed.elapsed_ms
+            ));
         }
         for text in &self.excludes {
             if all.contains(text.as_str()) {
