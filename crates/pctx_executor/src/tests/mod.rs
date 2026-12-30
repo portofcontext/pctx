@@ -17,7 +17,6 @@ mod diagnostic_filtering;
 mod mcp_client_usage;
 mod module_loading;
 mod output_capture;
-mod runtime_execution;
 mod runtime_globals;
 mod runtime_semantics;
 mod timeout;
