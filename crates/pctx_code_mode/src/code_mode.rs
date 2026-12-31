@@ -469,6 +469,79 @@ impl CodeMode {
         GetFunctionDetailsOutput { functions, code }
     }
 
+    /// The script `execute_typescript` runs under [`ToolDisclosure::Catalog`]: `code`, then every
+    /// tool set as a namespace of functions, then the call to `run()`.
+    #[must_use]
+    pub fn catalog_script(&self, code: &str) -> String {
+        let namespaces: Vec<String> = self
+            .tool_sets
+            .iter()
+            .filter_map(|s| {
+                if s.tools.is_empty() {
+                    None
+                } else {
+                    Some(s.ts_namespace_impl())
+                }
+            })
+            .collect();
+
+        format!(
+            "{code}\n\n{namespaces}\n\nexport default await run();",
+            namespaces = pctx_codegen::format::format_ts(&namespaces.join("\n\n")),
+        )
+    }
+
+    /// The script `execute_typescript` runs under [`ToolDisclosure::Sidecar`]: `code`, then the
+    /// `InvokeMap` of every tool with the `invoke` function and the tools' types, then the call
+    /// to `run()`.
+    #[must_use]
+    pub fn sidecar_script(&self, code: &str) -> String {
+        let invoke_map_entries: Vec<String> = self
+            .tool_sets
+            .iter()
+            .flat_map(|ts| {
+                ts.tools
+                    .iter()
+                    .map(|t| t.ts_invoke_map_entry(ts.name.as_deref()))
+            })
+            .collect();
+        let types: Vec<String> = self
+            .tool_sets
+            .iter()
+            .flat_map(|ts| {
+                ts.tools.iter().filter_map(|t| {
+                    let types = t.types();
+                    if types.is_empty() { None } else { Some(types) }
+                })
+            })
+            .collect();
+
+        let invoke_interface = format!(
+            r#"
+                type InvokeMap = {{
+                {invoke_map_entries}
+                }};
+
+                type InvokeCall<K extends keyof InvokeMap> = 
+                undefined extends InvokeMap[K]["args"]
+                    ? {{ name: K; arguments?: InvokeMap[K]["args"] }}
+                    : {{ name: K; arguments: InvokeMap[K]["args"] }};
+
+                async function invoke<K extends keyof InvokeMap>(call: InvokeCall<K>): Promise<InvokeMap[K]["returns"]> {{
+                    return await invokeInternal(call);
+                }}
+
+                {types}
+            "#,
+            invoke_map_entries = invoke_map_entries.join("\n  "),
+            types = types.join("\n\n")
+        );
+        format!(
+            "{code}\n\n{invoke_interface}\n\nexport default await run();",
+            invoke_interface = pctx_codegen::format::format_ts(&invoke_interface)
+        )
+    }
+
     /// Execute TypeScript code with access to registered tools
     ///
     /// # Errors
@@ -528,71 +601,8 @@ impl CodeMode {
         }
 
         let to_execute = match disclosure {
-            ToolDisclosure::Catalog => {
-                // generate the full script to be executed
-                let namespaces: Vec<String> = self
-                    .tool_sets
-                    .iter()
-                    .filter_map(|s| {
-                        if s.tools.is_empty() {
-                            None
-                        } else {
-                            Some(s.ts_namespace_impl())
-                        }
-                    })
-                    .collect();
-
-                format!(
-                    "{code}\n\n{namespaces}\n\nexport default await run();",
-                    namespaces = pctx_codegen::format::format_ts(&namespaces.join("\n\n")),
-                )
-            }
-            ToolDisclosure::Sidecar => {
-                let invoke_map_entries: Vec<String> = self
-                    .tool_sets
-                    .iter()
-                    .flat_map(|ts| {
-                        ts.tools
-                            .iter()
-                            .map(|t| t.ts_invoke_map_entry(ts.name.as_deref()))
-                    })
-                    .collect();
-                let types: Vec<String> = self
-                    .tool_sets
-                    .iter()
-                    .flat_map(|ts| {
-                        ts.tools.iter().filter_map(|t| {
-                            let types = t.types();
-                            if types.is_empty() { None } else { Some(types) }
-                        })
-                    })
-                    .collect();
-
-                let invoke_interface = format!(
-                    r#"
-                        type InvokeMap = {{
-                        {invoke_map_entries}
-                        }};
-
-                        type InvokeCall<K extends keyof InvokeMap> = 
-                        undefined extends InvokeMap[K]["args"]
-                            ? {{ name: K; arguments?: InvokeMap[K]["args"] }}
-                            : {{ name: K; arguments: InvokeMap[K]["args"] }};
-
-                        async function invoke<K extends keyof InvokeMap>(call: InvokeCall<K>): Promise<InvokeMap[K]["returns"]> {{
-                            return await invokeInternal(call);
-                        }}
-
-                        {types}
-                    "#,
-                    invoke_map_entries = invoke_map_entries.join("\n  "),
-                    types = types.join("\n\n")
-                );
-                format!(
-                    "{code}\n\n{invoke_interface}\n\nexport default await run();",
-                    invoke_interface = pctx_codegen::format::format_ts(&invoke_interface)
-                )
-            }
+            ToolDisclosure::Catalog => self.catalog_script(code),
+            ToolDisclosure::Sidecar => self.sidecar_script(code),
         };
 
         trace!("Executing TypeScript in sandbox:\n{to_execute}");
