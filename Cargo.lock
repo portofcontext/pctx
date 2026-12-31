@@ -4237,6 +4237,8 @@ dependencies = [
  "anyhow",
  "datatest-stable",
  "futures",
+ "insta",
+ "pctx_checker",
  "pctx_codegen",
  "pctx_config",
  "pctx_executor",

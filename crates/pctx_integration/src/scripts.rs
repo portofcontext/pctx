@@ -1,8 +1,9 @@
 //! The script fixtures (`crates/pctx_fixtures/scripts`, checked by `pctx_fixtures`) through
 //! `execute_typescript`. `pctx_code_mode/tests/fixtures.rs` runs the same files in process.
 //!
-//! One `pctx code-mode start --stdio` process runs every fixture in turn, then two scripts that
-//! check that globals don't leak from one run to the next.
+//! One `pctx code-mode start --stdio` process per disclosure runs, in turn, every fixture that
+//! `pctx_fixtures::disclosures` gives that disclosure, then two scripts that check that globals
+//! don't leak from one run to the next.
 
 use std::{
     path::Path,
@@ -10,7 +11,7 @@ use std::{
 };
 
 use anyhow::{Context, bail};
-use pctx_fixtures::{Observed, ledger};
+use pctx_fixtures::{Disclosure, Observed, ledger};
 use serde_json::json;
 
 use crate::{
@@ -29,24 +30,35 @@ pub(crate) async fn run(bin: &str, fixtures: &str) -> anyhow::Result<()> {
 
     let pctx = Pctx::new(bin)?;
     let url = upstream::serve_http().await?;
-    let config = pctx::write_config(
-        &pctx.dir,
-        "pctx.json",
-        "catalog",
-        &json!([{"name": ledger::NAMESPACE, "url": url}]),
-    )?;
-    let client = pctx.stdio(&config).await?;
 
     let mut report = Report::default();
-    for script in &scripts {
-        let name = script.strip_prefix(fixtures).unwrap_or(script);
-        let name = name.to_string_lossy().replace('\\', "/");
-        report.check(&name, fixture(&client, script)).await;
+    for disclosure in [Disclosure::Catalog, Disclosure::Sidecar] {
+        let config = pctx::write_config(
+            &pctx.dir,
+            &format!("{disclosure}.json"),
+            disclosure.as_str(),
+            &json!([{"name": ledger::NAMESPACE, "url": url}]),
+        )?;
+        let client = pctx.stdio(&config).await?;
+
+        for script in &scripts {
+            if !pctx_fixtures::disclosures(script).contains(&disclosure) {
+                continue;
+            }
+            let name = script.strip_prefix(fixtures).unwrap_or(script);
+            let name = name.to_string_lossy().replace('\\', "/");
+            report
+                .check(&format!("{disclosure}: {name}"), fixture(&client, script))
+                .await;
+        }
+        report
+            .check(
+                &format!("{disclosure}: globals don't leak between runs"),
+                no_leak(&client),
+            )
+            .await;
+        client.cancel().await?;
     }
-    report
-        .check("globals don't leak between runs", no_leak(&client))
-        .await;
-    client.cancel().await?;
     report.finish()
 }
 

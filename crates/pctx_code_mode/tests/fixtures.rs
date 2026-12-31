@@ -1,6 +1,6 @@
 //! Every script in `crates/pctx_fixtures/scripts`, run in process through `CodeMode::execute_typescript`
-//! with the ledger tools registered as callbacks. `pctx-integration scripts` runs the same files
-//! through the built binary.
+//! with the ledger tools registered as callbacks, under each disclosure `pctx_fixtures::disclosures`
+//! gives it. `pctx-integration scripts` runs the same files through the built binary.
 
 #![allow(
     clippy::needless_pass_by_value,
@@ -10,9 +10,22 @@
 use std::{path::Path, sync::Arc};
 
 use pctx_code_mode::{CodeMode, config::ToolDisclosure, model::CallbackConfig, registry};
-use pctx_fixtures::{Observed, ledger};
+use pctx_fixtures::{Disclosure, Observed, ledger};
 
-fn run_fixture(_path: &Path, source: String) -> datatest_stable::Result<()> {
+const SCRIPTS: &str = "../pctx_fixtures/scripts";
+
+fn run_fixture(path: &Path, source: String) -> datatest_stable::Result<()> {
+    for &disclosure in pctx_fixtures::disclosures(path) {
+        run_under(disclosure, &source).map_err(|e| format!("{disclosure}: {e}"))?;
+    }
+    Ok(())
+}
+
+fn run_under(disclosure: Disclosure, source: &str) -> datatest_stable::Result<()> {
+    let disclosure = match disclosure {
+        Disclosure::Catalog => ToolDisclosure::Catalog,
+        Disclosure::Sidecar => ToolDisclosure::Sidecar,
+    };
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -44,7 +57,7 @@ fn run_fixture(_path: &Path, source: String) -> datatest_stable::Result<()> {
 
         let started = std::time::Instant::now();
         let result = code_mode
-            .execute_typescript(&source, ToolDisclosure::Catalog, Some(registry))
+            .execute_typescript(source, disclosure, Some(registry))
             .await?;
         let observed = Observed {
             success: result.success,
@@ -53,11 +66,11 @@ fn run_fixture(_path: &Path, source: String) -> datatest_stable::Result<()> {
             stderr: result.stderr,
             elapsed_ms: started.elapsed().as_millis() as u64,
         };
-        pctx_fixtures::check(&source, &observed)?;
+        pctx_fixtures::check(source, &observed)?;
         Ok(())
     })
 }
 
 datatest_stable::harness! {
-    { test = run_fixture, root = "../pctx_fixtures/scripts", pattern = pctx_fixtures::PATTERN },
+    { test = run_fixture, root = SCRIPTS, pattern = pctx_fixtures::PATTERN },
 }

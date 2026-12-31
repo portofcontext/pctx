@@ -206,34 +206,8 @@ jobs:
           if command -v go > /dev/null; then echo "error: go is still on PATH at $(command -v go)"; exit 1; fi
       - name: Run the script fixtures
         run: ./bin/pctx-integration"$EXE" scripts "bin/pctx$EXE" crates/pctx_fixtures/scripts
-      # The sidecar check fails until https://github.com/portofcontext/pctx/issues/219 is fixed.
       - name: Run the CLI and MCP checks
-        continue-on-error: true
         run: ./bin/pctx-integration"$EXE" mcp "bin/pctx$EXE"
-
-  # Integration tests run against the x86_64 Linux release build from the targets job.
-  # To be removed once the binary job's CLI and MCP checks pass (#219): pctx-integration mcp covers
-  # the same commands on every target. Real npm MCP servers, if wanted, belong in pctx-integration.
-  cli-tests:
-    needs: targets
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: pctx-x86_64-unknown-linux-gnu
-          path: bin
-      - run: chmod +x bin/pctx
-      - name: Run CLI integration tests
-        env:
-          PCTX_CMD: ./bin/pctx
-        run: ./scripts/test-mcp-cli.sh
-      - name: Show server logs
-        if: failure()
-        run: |
-          LOG_FILE=$(find /tmp -name "pctx-test.log" 2>/dev/null | head -1)
-          if [ -n "$LOG_FILE" ]; then cat "$LOG_FILE"; else echo "No log file found"; fi
 
   python-integration-tests:
     needs: targets

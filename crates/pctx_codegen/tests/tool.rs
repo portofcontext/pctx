@@ -81,6 +81,29 @@ fn test_toolset_namespace() {
     );
 }
 
+/// The sidecar namespace holds the tools' types and an `InvokeMap` of every tool, including
+/// one with no input or output types.
+#[test]
+fn test_toolset_sidecar_namespace() {
+    let basic = load_fixture(BASIC_TOOL);
+    let nested = load_fixture(NESTED_TYPES_TOOL);
+    let untyped = load_fixture(NO_INPUT_OR_OUTPUT_TOOL);
+
+    let toolset = ToolSet::new(
+        Some("my_tools".into()),
+        "A collection of utility tools",
+        vec![basic.to_tool(), nested.to_tool(), untyped.to_tool()],
+    );
+
+    let namespace = pctx_codegen::format::format_ts(&toolset.ts_sidecar_namespace());
+    let check_res = check(&namespace, &[]).expect("failed typecheck");
+    assert!(
+        check_res.is_empty(),
+        "sidecar namespace failed typecheck: {check_res:?}"
+    );
+    insta::assert_snapshot!("toolset__sidecar_namespace.ts", namespace);
+}
+
 // --- codegen resilience ---
 
 /// A schema our codegen can't express (here, a `$ref` to a missing definition)
