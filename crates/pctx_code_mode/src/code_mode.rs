@@ -491,36 +491,33 @@ impl CodeMode {
         )
     }
 
-    /// The script `execute_typescript` runs under [`ToolDisclosure::Sidecar`]: `code`, then the
-    /// `InvokeMap` of every tool with the `invoke` function and the tools' types, then the call
-    /// to `run()`.
+    /// The script `execute_typescript` runs under [`ToolDisclosure::Sidecar`]: `code`, then each
+    /// tool set's types and `InvokeMap` in its own namespace, the top-level `InvokeMap` that joins
+    /// them with the `invoke` function, then the call to `run()`.
     #[must_use]
     pub fn sidecar_script(&self, code: &str) -> String {
-        let invoke_map_entries: Vec<String> = self
+        let tool_sets: Vec<&pctx_codegen::ToolSet> = self
             .tool_sets
             .iter()
-            .flat_map(|ts| {
-                ts.tools
-                    .iter()
-                    .map(|t| t.ts_invoke_map_entry(ts.name.as_deref()))
-            })
+            .filter(|ts| !ts.tools.is_empty())
             .collect();
-        let types: Vec<String> = self
-            .tool_sets
+        let namespaces: Vec<String> = tool_sets
             .iter()
-            .flat_map(|ts| {
-                ts.tools.iter().filter_map(|t| {
-                    let types = t.types();
-                    if types.is_empty() { None } else { Some(types) }
-                })
-            })
+            .map(|ts| ts.ts_sidecar_namespace())
             .collect();
+        let invoke_map = if tool_sets.is_empty() {
+            "{}".to_string()
+        } else {
+            tool_sets
+                .iter()
+                .map(|ts| format!("{}.InvokeMap", ts.pascal_namespace()))
+                .collect::<Vec<String>>()
+                .join(" & ")
+        };
 
         let invoke_interface = format!(
             r#"
-                type InvokeMap = {{
-                {invoke_map_entries}
-                }};
+                type InvokeMap = {invoke_map};
 
                 type InvokeCall<K extends keyof InvokeMap> = 
                 undefined extends InvokeMap[K]["args"]
@@ -531,10 +528,9 @@ impl CodeMode {
                     return await invokeInternal(call);
                 }}
 
-                {types}
+                {namespaces}
             "#,
-            invoke_map_entries = invoke_map_entries.join("\n  "),
-            types = types.join("\n\n")
+            namespaces = namespaces.join("\n\n")
         );
         format!(
             "{code}\n\n{invoke_interface}\n\nexport default await run();",

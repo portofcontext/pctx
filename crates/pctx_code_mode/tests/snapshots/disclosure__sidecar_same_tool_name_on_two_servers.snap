@@ -8,16 +8,7 @@ async function run() {
   return { gh: gh.total, ln: ln.nodes.length };
 }
 
-type InvokeMap = {
-  github__search_issues: {
-    args: SearchIssuesInput;
-    returns: SearchIssuesOutput;
-  };
-  linear__search_issues: {
-    args: SearchIssuesInput;
-    returns: SearchIssuesOutput;
-  };
-};
+type InvokeMap = Github.InvokeMap & Linear.InvokeMap;
 
 type InvokeCall<K extends keyof InvokeMap> =
   undefined extends InvokeMap[K]["args"]
@@ -30,25 +21,49 @@ async function invoke<K extends keyof InvokeMap>(
   return await invokeInternal(call);
 }
 
-export type SearchIssuesInput = {
-  query: string;
+/**
+ * GitHub MCP server
+ */
+namespace Github {
+  export type SearchIssuesInput = {
+    query: string;
 
-  repo?: string | undefined;
-};
+    repo?: string | undefined;
+  };
 
-export type SearchIssuesOutput = {
-  total: number;
-};
+  export type SearchIssuesOutput = {
+    total: number;
+  };
 
-export type SearchIssuesInput = {
-  term: string;
+  export type InvokeMap = {
+    github__search_issues: {
+      args: SearchIssuesInput;
+      returns: SearchIssuesOutput;
+    };
+  };
+}
 
-  team_id?: string | undefined;
-};
+/**
+ * Linear MCP server
+ */
+namespace Linear {
+  export type SearchIssuesInput = {
+    term: string;
 
-export type SearchIssuesOutput = {
-  nodes: string[];
-};
+    team_id?: string | undefined;
+  };
+
+  export type SearchIssuesOutput = {
+    nodes: string[];
+  };
+
+  export type InvokeMap = {
+    linear__search_issues: {
+      args: SearchIssuesInput;
+      returns: SearchIssuesOutput;
+    };
+  };
+}
 
 
 export default await run();
