@@ -1,8 +1,8 @@
 name: CI
 
-# Rust checks; for every release target, one dist build that runs cargo test and is then tested
-# as a binary on a clean runner without Go; and the CLI and Python integration tests against the
-# x86_64 Linux build.
+# Rust checks; for every release target, cargo test and a dist build whose binary is then tested
+# on a clean runner without Go; and the CLI and Python integration tests against the x86_64
+# Linux build.
 on:
   push:
     branches: [main]
@@ -82,9 +82,7 @@ jobs:
       - name: Run clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
-  # Builds every target the way release.yml does (same runners, containers, .cargo/config.toml
-  # and dist profile), once: cargo test reuses the build, and the binaries it uploads are the
-  # ones the binary job tests.
+  # Builds the release binary the way release.yml does, for the binary job, and runs cargo test.
   targets:
     name: target (${{ matrix.target }})
     strategy:
@@ -158,7 +156,7 @@ jobs:
       - name: Build
         run: cargo build --profile dist --locked --target "$TARGET" --bin pctx --bin pctx-integration
       - name: Run tests
-        run: cargo test --profile dist --locked --target "$TARGET" --workspace
+        run: cargo test --locked --target "$TARGET" --workspace
       - name: Check linkage
         run: scripts/check-linkage.sh "$TARGET" "$OUT/pctx$EXE"
       - uses: actions/upload-artifact@v4
