@@ -10,6 +10,11 @@ repository.workspace = true
 name = "generate-openapi"
 path = "src/bin/generate-openapi.rs"
 
+# generate-openapi is a dev tool, not a release app; without this, an untagged dist run
+# (the release dry run) sees two apps with different versions and refuses to build.
+[package.metadata.dist]
+dist = false
+
 [dependencies]
 # Local crates
 pctx_code_mode = { path = "../pctx_code_mode" }
