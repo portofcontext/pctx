@@ -1,0 +1,53 @@
+---
+source: crates/pctx_codegen/tests/tool.rs
+expression: namespace
+---
+/**
+ * A collection of utility tools
+ */
+namespace MyTools {
+  export type GetWeatherInput = {
+    location: string;
+
+    units?: "celsius" | "fahrenheit" | undefined;
+  };
+
+  export type GetWeatherOutput = {
+    temperature: number;
+
+    condition: string;
+
+    humidity?: number | undefined;
+  };
+
+  export type CreateDocumentInput = {
+    title: string;
+
+    content: CreateDocumentInputContent;
+
+    tags?: string[] | undefined;
+  };
+
+  export type CreateDocumentInputContent = {
+    body: string;
+
+    format?: "markdown" | "html" | "plain" | undefined;
+  };
+
+  export type CreateDocumentOutput = {
+    id: string;
+
+    created_at: string;
+
+    url?: string | undefined;
+  };
+
+  export type InvokeMap = {
+    my_tools__get_weather: { args: GetWeatherInput; returns: GetWeatherOutput };
+    my_tools__create_document: {
+      args: CreateDocumentInput;
+      returns: CreateDocumentOutput;
+    };
+    my_tools__ping: { args: any | undefined; returns: any };
+  };
+}
