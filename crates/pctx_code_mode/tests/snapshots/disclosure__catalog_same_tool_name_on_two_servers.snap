@@ -1,0 +1,66 @@
+---
+source: crates/pctx_code_mode/tests/disclosure.rs
+expression: script
+---
+async function run() {
+  const gh = await Github.searchIssues({ query: "bug" });
+  const ln = await Linear.searchIssues({ term: "bug" });
+  return { gh: gh.total, ln: ln.nodes.length };
+}
+
+/**
+ * GitHub MCP server
+ */
+namespace Github {
+  export type SearchIssuesInput = {
+    query: string;
+
+    repo?: string | undefined;
+  };
+
+  export type SearchIssuesOutput = {
+    total: number;
+  };
+
+  /**
+   * Search GitHub issues
+   */
+  export async function searchIssues(
+    input: SearchIssuesInput,
+  ): Promise<SearchIssuesOutput> {
+    return await invokeInternal({
+      name: "github__search_issues",
+      arguments: input,
+    });
+  }
+}
+
+/**
+ * Linear MCP server
+ */
+namespace Linear {
+  export type SearchIssuesInput = {
+    term: string;
+
+    team_id?: string | undefined;
+  };
+
+  export type SearchIssuesOutput = {
+    nodes: string[];
+  };
+
+  /**
+   * Search Linear issues
+   */
+  export async function searchIssues(
+    input: SearchIssuesInput,
+  ): Promise<SearchIssuesOutput> {
+    return await invokeInternal({
+      name: "linear__search_issues",
+      arguments: input,
+    });
+  }
+}
+
+
+export default await run();

@@ -1,0 +1,54 @@
+---
+source: crates/pctx_code_mode/tests/disclosure.rs
+expression: script
+---
+async function run() {
+  const gh = await invoke({ name: "github__search_issues", arguments: { query: "bug" } });
+  const ln = await invoke({ name: "linear__search_issues", arguments: { term: "bug" } });
+  return { gh: gh.total, ln: ln.nodes.length };
+}
+
+type InvokeMap = {
+  github__search_issues: {
+    args: SearchIssuesInput;
+    returns: SearchIssuesOutput;
+  };
+  linear__search_issues: {
+    args: SearchIssuesInput;
+    returns: SearchIssuesOutput;
+  };
+};
+
+type InvokeCall<K extends keyof InvokeMap> =
+  undefined extends InvokeMap[K]["args"]
+    ? { name: K; arguments?: InvokeMap[K]["args"] }
+    : { name: K; arguments: InvokeMap[K]["args"] };
+
+async function invoke<K extends keyof InvokeMap>(
+  call: InvokeCall<K>,
+): Promise<InvokeMap[K]["returns"]> {
+  return await invokeInternal(call);
+}
+
+export type SearchIssuesInput = {
+  query: string;
+
+  repo?: string | undefined;
+};
+
+export type SearchIssuesOutput = {
+  total: number;
+};
+
+export type SearchIssuesInput = {
+  term: string;
+
+  team_id?: string | undefined;
+};
+
+export type SearchIssuesOutput = {
+  nodes: string[];
+};
+
+
+export default await run();
