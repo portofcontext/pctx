@@ -1,4 +1,4 @@
-.PHONY: help release publish-crates docs test-cli
+.PHONY: help release publish-crates docs
 
 # Default target - show help when running just 'make'
 .DEFAULT_GOAL := help
@@ -8,7 +8,6 @@ help:
 	@echo ""
 	@echo "Available targets:"
 	@echo "  make docs           - Generate CLI, OpenAPI, and Python documentation"
-	@echo "  make test-cli       - Run CLI integration tests (pctx code-mode start)"
 	@echo "  make release        - Interactive release script (bump version, update changelog)"
 	@echo "  make publish-crates - Publish pctx_code_mode + dependencies to crates.io (runs locally)"
 	@echo ""
@@ -25,10 +24,6 @@ docs:
 	@$(MAKE) -C pctx-py docs
 	@echo ""
 	@echo "✓ Documentation built successfully!"
-
-# Run CLI integration tests
-test-cli:
-	@./scripts/test-mcp-cli.sh
 
 # Interactive release workflow
 release:
