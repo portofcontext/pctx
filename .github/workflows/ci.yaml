@@ -1,7 +1,8 @@
 name: CI
 
-# Rust checks, tests on each OS, a release build of every target, and the integration tests
-# against the x86_64 Linux build.
+# Rust checks; for every release target, cargo test and a dist build whose binary is then tested
+# on a clean runner without Go; and the CLI and Python integration tests against the x86_64
+# Linux build.
 on:
   push:
     branches: [main]
@@ -81,51 +82,12 @@ jobs:
       - name: Run clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install Go (builds the TypeScript checker in pctx_checker)
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: .go-version
-          cache: false
-      # Go's build cache, cached with the Rust one below: the TypeScript checker build is
-      # minutes cold and seconds warm.
-      - name: Locate the Go build cache
-        id: go
-        run: echo "cache=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ hashFiles('crates/pctx_checker/TYPESCRIPT_TAG', '.go-version') }}
-          # Save even when a later step fails, so a failing test doesn't cost the next run a
-          # full rebuild.
-          cache-on-failure: true
-          cache-directories: |
-            .tsgo-src
-            ${{ steps.go.outputs.cache }}
-      # The chocolatey installer doesn't refresh PATH in the current session.
-      - name: Install NASM (Windows, required by aws-lc-sys)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          choco install nasm -y
-          echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Run tests
-        run: cargo test --workspace --locked
-
-  # Builds the release binary for every target the way release.yml does (same runners, containers
-  # and .cargo/config.toml), then checks what it links and runs it with an empty environment.
+  # Builds the release binary the way release.yml does, for the binary job, and runs cargo test.
   targets:
     name: target (${{ matrix.target }})
     strategy:
       fail-fast: false
-      matrix:
+      matrix: &targets
         include:
           - target: aarch64-apple-darwin
             runner: macos-latest
@@ -148,7 +110,8 @@ jobs:
     container: ${{ matrix.container }}
     env:
       TARGET: ${{ matrix.target }}
-      BIN: target/${{ matrix.target }}/release/pctx${{ contains(matrix.target, 'windows') && '.exe' || '' }}
+      OUT: target/${{ matrix.target }}/dist
+      EXE: ${{ contains(matrix.target, 'windows') && '.exe' || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Go (builds the TypeScript checker in pctx_checker)
@@ -191,39 +154,60 @@ jobs:
           choco install nasm -y
           echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build
-        run: cargo build --release --locked --target "$TARGET" --bin pctx
+        run: cargo build --profile dist --locked --target "$TARGET" --bin pctx --bin pctx-integration
+      - name: Run tests
+        run: cargo test --locked --target "$TARGET" --workspace
       - name: Check linkage
-        run: scripts/check-linkage.sh "$TARGET" "$BIN"
-      - name: Run the binary without Go on PATH
-        timeout-minutes: 2
-        run: scripts/smoke-binary.sh "$BIN"
+        run: scripts/check-linkage.sh "$TARGET" "$OUT/pctx$EXE"
       - uses: actions/upload-artifact@v4
         with:
           name: pctx-${{ matrix.target }}
-          path: ${{ env.BIN }}
+          path: |
+            ${{ env.OUT }}/pctx${{ env.EXE }}
+            ${{ env.OUT }}/pctx-integration${{ env.EXE }}
           retention-days: 1
 
-  # Integration tests run against the x86_64 Linux release build from the targets job.
-  cli-tests:
+  # Tests each target's binary on a runner of its own with Go removed and nothing built: the
+  # TypeScript checker must be inside the binary. Runs the same script fixtures as cargo test.
+  binary:
+    name: binary (${{ matrix.target }})
     needs: targets
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: *targets
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 15
+    env:
+      EXE: ${{ contains(matrix.target, 'windows') && '.exe' || '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: crates/pctx_fixtures/scripts
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
-          name: pctx-x86_64-unknown-linux-gnu
+          name: pctx-${{ matrix.target }}
           path: bin
-      - run: chmod +x bin/pctx
-      - name: Run CLI integration tests
-        env:
-          PCTX_CMD: ./bin/pctx
-        run: ./scripts/test-mcp-cli.sh
-      - name: Show server logs
-        if: failure()
+      - run: chmod +x "bin/pctx$EXE" "bin/pctx-integration$EXE"
+      # The hosted runners ship Go in the tool cache and on PATH; the containers have none.
+      - name: Remove Go
         run: |
-          LOG_FILE=$(find /tmp -name "pctx-test.log" 2>/dev/null | head -1)
-          if [ -n "$LOG_FILE" ]; then cat "$LOG_FILE"; else echo "No log file found"; fi
+          sudo=""
+          if command -v sudo > /dev/null; then sudo=sudo; fi
+          native() { if command -v cygpath > /dev/null; then cygpath -u "$1"; else echo "$1"; fi; }
+          if [ -n "${RUNNER_TOOL_CACHE:-}" ]; then $sudo rm -rf "$(native "$RUNNER_TOOL_CACHE")/go"; fi
+          for _ in 1 2 3 4 5; do
+            command -v go > /dev/null || break
+            $sudo rm -rf "$(native "$(go env GOROOT)")"
+            hash -r
+          done
+          if command -v go > /dev/null; then echo "error: go is still on PATH at $(command -v go)"; exit 1; fi
+      - name: Run the script fixtures
+        run: ./bin/pctx-integration"$EXE" scripts "bin/pctx$EXE" crates/pctx_fixtures/scripts
+      - name: Run the CLI and MCP checks
+        run: ./bin/pctx-integration"$EXE" mcp "bin/pctx$EXE"
 
   python-integration-tests:
     needs: targets

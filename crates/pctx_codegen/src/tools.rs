@@ -98,6 +98,32 @@ impl ToolSet {
         self.ts_wrap_with_namespace(&fns.join("\n\n"))
     }
 
+    /// Returns this `ToolSet`'s types for sidecar disclosure as a typescript `namespace`:
+    /// every tool's input and output types, and an `InvokeMap` of this tool set's tools.
+    ///
+    /// The `InvokeMap` sits inside the namespace so its entries resolve to this tool set's
+    /// types without qualifying them. It can't collide with a generated type: those all end
+    /// in `Input` or `Output`, nested types included.
+    pub fn ts_sidecar_namespace(&self) -> String {
+        let types: Vec<String> = self
+            .tools
+            .iter()
+            .map(Tool::types)
+            .filter(|t| !t.is_empty())
+            .collect();
+        let entries: Vec<String> = self
+            .tools
+            .iter()
+            .map(|t| t.ts_invoke_map_entry(self.name.as_deref()))
+            .collect();
+
+        self.ts_wrap_with_namespace(&format!(
+            "{types}\n\nexport type InvokeMap = {{\n{entries}\n}};",
+            types = types.join("\n\n"),
+            entries = entries.join("\n"),
+        ))
+    }
+
     pub fn ts_wrap_with_namespace(&self, content: &str) -> String {
         format!(
             "{docstring}
