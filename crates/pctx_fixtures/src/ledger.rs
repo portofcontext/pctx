@@ -1,4 +1,5 @@
-//! The `ledger` tools the fixtures call as `Ledger.<name>`. In process they are registered as
+//! The `ledger` tools the fixtures call as `Ledger.<name>` (catalog) or
+//! `invoke({ name: "ledger__<name>", ... })` (sidecar). In process they are registered as
 //! callbacks with namespace `ledger`; against the binary they are an upstream MCP server named
 //! `ledger`. Both register the same names and input schemas and run [`call`], so the generated
 //! SDK and the results are the same.
