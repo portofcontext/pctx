@@ -1,15 +1,4 @@
-#[cfg(all(
-    not(target_env = "msvc"),
-    any(
-        target_arch = "x86_64",
-        target_arch = "aarch64",
-        target_arch = "powerpc64"
-    )
-))]
-#[global_allocator]
-static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
-
-#[cfg(target_os = "windows")]
+// One allocator on every target. musl's own allocator is slow under multithreaded load.
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -18,7 +7,7 @@ use pctx::Cli;
 
 #[tokio::main]
 async fn main() {
-    // Install default crypto provider for rustls (required for TLS/HTTPS in Deno)
+    // Install default crypto provider for rustls (used by HTTPS connections to upstream MCP servers)
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     let cli = Cli::parse();

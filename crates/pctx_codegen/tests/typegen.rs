@@ -1,5 +1,5 @@
+use pctx_checker::check;
 use pctx_codegen::{RootSchema, case::Case};
-use pctx_type_check_runtime::type_check;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -22,7 +22,7 @@ struct TestCase {
     pub value: serde_json::Value,
 }
 
-async fn run_typegen_test(test_name: &str, test: TypegenTest) {
+fn run_typegen_test(test_name: &str, test: TypegenTest) {
     let type_name = Case::Pascal.sanitize(test_name.trim_start_matches("test_"));
     let typegen_res = pctx_codegen::typegen::generate_types(test.schema, &type_name)
         .expect("Failed generating type");
@@ -37,10 +37,10 @@ async fn run_typegen_test(test_name: &str, test: TypegenTest) {
             val = valid.value
         ));
 
-        let check_res = type_check(&typed_code).expect("failed typecheck");
+        let check_res = check(&typed_code, &[]).expect("failed typecheck");
 
         assert!(
-            check_res.success,
+            check_res.is_empty(),
             "valid test case id `{}` failed typecheck: {check_res:?}",
             valid.id
         );
@@ -53,10 +53,10 @@ async fn run_typegen_test(test_name: &str, test: TypegenTest) {
             val = invalid.value
         ));
 
-        let check_res = type_check(&typed_code).expect("failed typecheck");
+        let check_res = check(&typed_code, &[]).expect("failed typecheck");
 
         assert!(
-            !check_res.success,
+            !check_res.is_empty(),
             "invalid test case id `{}` succeeded typecheck (it should fail): {check_res:?}",
             invalid.id
         );
@@ -65,11 +65,11 @@ async fn run_typegen_test(test_name: &str, test: TypegenTest) {
 
 macro_rules! typegen_test {
     ($test_name:ident, $yml_str:expr) => {
-        #[tokio::test]
-        async fn $test_name() {
+        #[test]
+        fn $test_name() {
             let test: TypegenTest =
                 serde_yaml::from_str($yml_str).expect("Failed to parse test YAML");
-            run_typegen_test(stringify!($test_name), test).await;
+            run_typegen_test(stringify!($test_name), test);
         }
     };
 }

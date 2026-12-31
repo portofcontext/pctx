@@ -30,7 +30,7 @@ async def run_agent():
 
     agent = Agent(
         llm=llm,
-        tools=code_mode.crewai_tools("filesystem"),
+        tools=code_mode.crewai_tools(),
         verbose=True,
         role="Helpful assistant",
         goal="answer queries about time and weather with your available tools",

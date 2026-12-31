@@ -1,6 +1,6 @@
 # PCTX Code Mode
 
-A TypeScript code execution engine that enables AI agents to dynamically call tools through generated code. Code Mode converts tool schemas (like MCP tools) into TypeScript interfaces, executes LLM-generated code in a sandboxed Deno runtime, and bridges function calls back to your Rust callbacks.
+A TypeScript code execution engine that enables AI agents to dynamically call tools through generated code. Code Mode converts tool schemas (like MCP tools) into TypeScript interfaces, type checks LLM-generated code and runs it in a sandboxed JavaScript runtime, and bridges function calls back to your Rust callbacks.
 
 ## Quick Start
 
@@ -90,14 +90,12 @@ The `CodeMode` struct is the main execution engine. It provides:
 - `server_tool_sets()` - Get only MCP server ToolSets
 - `servers()` - Get registered server configurations
 - `callbacks()` - Get registered callback configurations
-- `virtual_fs()` - Get the virtual filesystem used by bash execution
 
 **Execution methods**:
 
 - `list_functions()` - List all available functions with minimal interfaces
 - `get_function_details()` - Get full typed interfaces for specific functions
 - `execute_typescript()` - Execute TypeScript code in the sandbox
-- `execute_bash()` - Execute a bash command in the virtual filesystem
 
 ```rust
 use pctx_code_mode::CodeMode;
@@ -139,7 +137,6 @@ println!("TypeScript definitions:\n{}", details.code);
 `ToolDisclosure` controls how tools are presented to the LLM and how generated TypeScript code invokes them. Choose the mode that matches your agent's workflow:
 
 - **`Catalog`** (default) - Tools are discovered via `list_tools` → `get_tool_details`, then called through typed TypeScript namespaces (e.g. `await Greeter.greet({ name: "Alice" })`).
-- **`Filesystem`** - Like `Catalog` but the agent works within a virtual filesystem via `execute_bash` before invoking TypeScript.
 - **`Sidecar`** - Tools are passed as original MCP descriptions. The generated code uses an `InvokeMap` type and a type-safe `invoke()` function rather than namespace methods.
 
 ```rust
@@ -326,7 +323,7 @@ println!("TypeScript code:\n{}", details.code);
 
 #### `execute_typescript(code: &str, disclosure: ToolDisclosure, registry: PctxRegistry) -> Result<ExecuteOutput>`
 
-Executes TypeScript code in a sandboxed Deno runtime.
+Type checks TypeScript code, then runs it in a sandboxed JavaScript runtime ([Boa](https://boajs.dev)).
 
 ```rust
 use pctx_code_mode::config::ToolDisclosure;
@@ -339,14 +336,6 @@ if output.success {
 } else {
     eprintln!("Stderr: {}", output.stderr);
 }
-```
-
-#### `execute_bash(command: &str) -> Result<ExecuteOutput>`
-
-Executes a bash command in the virtual filesystem (used with `ToolDisclosure::Filesystem`).
-
-```rust
-let output = code_mode.execute_bash("ls -la /workspace").await?;
 ```
 
 #### Accessor Methods
@@ -363,9 +352,6 @@ let servers: &[ServerConfig] = code_mode.servers();
 
 // Get registered callback configurations
 let callbacks: &[CallbackConfig] = code_mode.callbacks();
-
-// Get the virtual filesystem
-let vfs = code_mode.virtual_fs();
 ```
 
 ### PctxRegistry
@@ -581,19 +567,19 @@ The code execution engine:
 
 1. **Tool Definition**: Tools are defined with JSON Schemas for inputs/outputs
 2. **Disclosure Mode**: `ToolDisclosure` determines how tools are surfaced and the TypeScript code generation strategy used
-3. **Code Generation**: TypeScript interface definitions are generated from schemas; `Catalog`/`Filesystem` modes emit full namespace implementations, `Sidecar` emits an `InvokeMap`
-4. **Code Execution**: User code is wrapped with generated bindings and executed in Deno
+3. **Code Generation**: TypeScript interface definitions are generated from schemas; `Catalog` mode emits full namespace implementations, `Sidecar` emits an `InvokeMap`
+4. **Code Execution**: User code is wrapped with generated bindings, type checked with the TypeScript native checker and run on the Boa JavaScript engine
 5. **Call Routing**: TypeScript function calls are dispatched through `PctxRegistry` to Rust callbacks or MCP servers
 6. **Result Marshaling**: JSON values are passed between TypeScript and Rust
 
 ## Sandbox Security
 
-Code is executed in a Deno runtime with:
+Each execution runs in a fresh Boa context with:
 
-- Network access restricted to allowed hosts (from registered MCP servers)
-- No file system access (use `execute_bash` with the virtual filesystem instead)
+- No network access: `fetch` doesn't exist, so scripts reach other systems only through registered tools
+- No file system access and no module imports
 - No subprocess spawning
-- Isolated V8 context per execution
+- A wall-clock timeout (120 s by default) and a loop iteration limit of 10,000,000
 
 ## Examples
 
@@ -676,8 +662,9 @@ let code = r#"
 
 - `pctx_config`: Server configuration types (`ServerConfig`, `ToolDisclosure`)
 - `pctx_codegen`: TypeScript code generation from JSON schemas
-- `pctx_executor`: Deno runtime execution engine
-- `pctx_code_execution_runtime`: Runtime environment (`PctxRegistry`, `CallbackFn`)
+- `pctx_executor`: Type checks, transpiles and runs scripts on the Boa JavaScript engine
+- `pctx_checker`: TypeScript type checking with the TypeScript native checker
+- `pctx_registry`: Tool registry (`PctxRegistry`, `CallbackFn`)
 
 ## License
 

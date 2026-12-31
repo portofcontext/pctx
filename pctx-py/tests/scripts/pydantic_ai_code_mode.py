@@ -40,7 +40,7 @@ async def run_agent():
     await code_mode.connect()
 
     # Get PCTX tools in Pydantic AI format
-    pctx_tools = code_mode.pydantic_ai_tools("filesystem")
+    pctx_tools = code_mode.pydantic_ai_tools()
 
     # Create a Pydantic AI agent with PCTX tools
     agent = Agent(

@@ -5,7 +5,7 @@
 [![Made by](https://img.shields.io/badge/MADE%20BY-Port%20of%20Context-1e40af.svg?style=for-the-badge&labelColor=0c4a6e)](https://portofcontext.com)
 
 [![NPM Version](https://img.shields.io/npm/v/%40portofcontext%2Fpctx)](https://www.npmjs.com/package/@portofcontext/pctx)
-[![Rust](https://img.shields.io/badge/rust-1.89%2B-green.svg)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.100%2B-green.svg)](https://www.rust-lang.org)
 [![Python](https://img.shields.io/pypi/v/pctx-client?color=blue)](https://pctx.readthedocs.io/en/latest/)
 
 </div>
@@ -145,8 +145,8 @@ console.log(`Found ${orders.length} orders`);
 
 ## Security
 
-- LLM generated code runs in an isolated [Deno](https://deno.com) sandbox that can only access the network hosts specified in the configuration file.
-- No filesystem, environment, network (beyond allowed hosts), or system access.
+- LLM generated code is type checked, then runs in an isolated [Boa](https://boajs.dev) JavaScript sandbox. Its only way out is calling the configured MCP tools.
+- No filesystem, environment, network, or system access.
 - MCP clients are authenticated in pctx. LLMs can never see your auth.
 
 ## Update
@@ -167,8 +167,48 @@ npm upgrade -g @portofcontext/pctx
 
 ## Develop
 
-- For core dev: install rust and jump into `crates/`
-- Client SDK dev: find the README in the SDK
+Client SDK development: see the README in [`pctx-py/`](./pctx-py).
+
+### Install
+
+1. Install Rust with [rustup](https://rustup.rs). `rust-toolchain.toml` pins the version, and rustup installs it on the first `cargo` command.
+2. Install [Go](https://go.dev/dl/), at the version in `.go-version` or newer, and `git`. `pctx_checker`'s build script clones `microsoft/TypeScript` and builds its type checker with Go, so the first build takes a few minutes.
+3. On Windows, also install [NASM](https://www.nasm.us) (`choco install nasm`), which `aws-lc-sys` needs.
+4. Install the cargo tools the aliases and snapshot tests use:
+
+   ```bash
+   cargo install cargo-watch cargo-insta
+   ```
+
+5. Build and run the CLI. `cargo pctx` is an alias for `cargo run -p pctx --`, so it prints the root help:
+
+   ```bash
+   cargo pctx --help
+   ```
+
+Other aliases in `.cargo/config.toml`:
+
+```bash
+cargo dev     # rebuild and restart `pctx code-mode serve` on source changes (dev-v, dev-vv for more logging)
+cargo lint    # clippy exactly as CI runs it
+cargo test --workspace
+```
+
+### Crates
+
+| Crate | Purpose |
+| --- | --- |
+| [`pctx`](./crates/pctx) | The `pctx` CLI binary: `code-mode` config commands (`init`, `add`, `list`, `remove`) and servers (`start`, `dev`, `serve`). |
+| [`pctx_code_mode`](./crates/pctx_code_mode) | Code Mode: turns tool sets into TypeScript (catalog or sidecar disclosure), runs agent scripts against them, and routes tool calls to callbacks or MCP servers. Published to crates.io. |
+| [`pctx_codegen`](./crates/pctx_codegen) | Generates TypeScript types, function signatures and namespaces from tools' JSON Schemas. |
+| [`pctx_checker`](./crates/pctx_checker) | Type checks scripts with the TypeScript native checker (Go), built as a static library and linked into the binary. |
+| [`pctx_executor`](./crates/pctx_executor) | Type checks a script, strips its types and runs it on the Boa JavaScript engine with a timeout and loop limit. |
+| [`pctx_registry`](./crates/pctx_registry) | Registries of callback tools and upstream MCP servers, and the MCP connection pool. |
+| [`pctx_config`](./crates/pctx_config) | The `pctx.json` config: upstream servers, auth, logging and telemetry. |
+| [`pctx_session_server`](./crates/pctx_session_server) | HTTP and WebSocket server for Code Mode sessions, used by `pctx code-mode serve` and the Python SDK. |
+| [`pctx_mcp_server`](./crates/pctx_mcp_server) | The unified MCP server behind `pctx code-mode start` and `dev`. |
+| [`pctx_fixtures`](./crates/pctx_fixtures) | Shared TypeScript script fixtures, their expected results, and the ledger tools they call. |
+| [`pctx_integration`](./crates/pctx_integration) | The `pctx-integration` binary: runs the fixtures and MCP checks against a built `pctx` on a machine without Go, Rust or Node. |
 
 ## Learn More
 

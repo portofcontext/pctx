@@ -18,7 +18,7 @@ pub(crate) struct ApiError {
 }
 impl ApiError {
     pub(crate) fn new(code: StatusCode, data: ErrorData) -> Self {
-        let internal = format!("{}, details: {:?}", &data.message, data.details);
+        let internal = format!("{}, details: {:?}", data.message, data.details);
         Self {
             code,
             data,

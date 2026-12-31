@@ -17,20 +17,17 @@ use uuid::Uuid;
 // ---------------------------------------------------------------------------
 
 /// Records the value of an arbitrary env key observed at each lifecycle event.
+/// The sessions and env values seen by one callback.
+type Events = Arc<Mutex<Vec<(Uuid, String)>>>;
+
 struct EnvCapture {
     key: String,
-    created: Arc<Mutex<Vec<(Uuid, String)>>>,
-    closed: Arc<Mutex<Vec<(Uuid, String)>>>,
+    created: Events,
+    closed: Events,
 }
 
 impl EnvCapture {
-    fn new(
-        key: impl Into<String>,
-    ) -> (
-        Self,
-        Arc<Mutex<Vec<(Uuid, String)>>>,
-        Arc<Mutex<Vec<(Uuid, String)>>>,
-    ) {
+    fn new(key: impl Into<String>) -> (Self, Events, Events) {
         let created = Arc::new(Mutex::new(Vec::new()));
         let closed = Arc::new(Mutex::new(Vec::new()));
         (

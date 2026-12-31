@@ -1,0 +1,14 @@
+# Steps cargo-dist runs before each release build (github-build-setup in dist-workspace.toml).
+# ci.yaml's targets job builds the same targets the same way; keep the two in step.
+- name: Install Go (builds the TypeScript checker in pctx_checker)
+  uses: actions/setup-go@v5
+  with:
+    go-version-file: .go-version
+    cache: false
+# The chocolatey installer doesn't refresh PATH in the current session.
+- name: Install NASM (Windows, required by aws-lc-sys)
+  if: runner.os == 'Windows'
+  shell: pwsh
+  run: |
+    choco install nasm -y
+    echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append

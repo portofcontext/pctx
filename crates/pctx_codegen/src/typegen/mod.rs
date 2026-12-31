@@ -25,6 +25,16 @@ pub struct TypegenResult {
     pub types: String,
 }
 
+/// Generates TypeScript types for `root_schema`, naming the root type `type_name`.
+///
+/// # Errors
+///
+/// Returns an error if the schema can't be normalized or contains a reference that can't be
+/// resolved.
+///
+/// # Panics
+///
+/// Panics if the built-in Handlebars template fails to render, which is a bug.
 pub fn generate_types(root_schema: RootSchema, type_name: &str) -> CodegenResult<TypegenResult> {
     // Normalize in-document pointer refs (e.g. a recursive filter's
     // `#/properties/filter/anyOf/0`) into named `definitions` refs, which the
@@ -52,7 +62,7 @@ pub fn generate_types(root_schema: RootSchema, type_name: &str) -> CodegenResult
             TYPES_TEMPLATE,
             &json!({"aliases": aliases, "objects": to_generate}),
         )
-        .unwrap();
+        .expect("the built-in types template renders");
 
     Ok(TypegenResult {
         types: format_ts(&types),
@@ -68,7 +78,7 @@ pub fn generate_types(root_schema: RootSchema, type_name: &str) -> CodegenResult
 /// re-parses; the schemas involved are tiny (one tool's input), so the cost is
 /// negligible and paid once at registration.
 fn normalize_root_schema(root_schema: RootSchema) -> CodegenResult<RootSchema> {
-    let value = serde_json::to_value(&root_schema).map_err(|e| {
+    let value = serde_json::to_value(root_schema).map_err(|e| {
         crate::CodegenError::TypeGen(format!("serialize schema for normalize: {e}"))
     })?;
     let normalized = crate::normalize::normalize_in_document_refs(value);

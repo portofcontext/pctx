@@ -111,12 +111,12 @@ impl Display for UpstreamMcpSummary {
                 fields.push(format!(
                     "{}: {}",
                     fmt_cyan_bold("Upstream Name"),
-                    &init_res.server_info.name
+                    init_res.server_info.name
                 ));
                 fields.push(format!(
                     "{}: {}",
                     fmt_cyan_bold("Upstream Version"),
-                    &init_res.server_info.version
+                    init_res.server_info.version
                 ));
                 fields.push(format!(
                     "{}: {}",

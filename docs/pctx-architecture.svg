@@ -153,7 +153,7 @@
       TypeScript Execution Sandbox
     </text>
     <text x="590" y="576" font-family="'Neue Haas Grotesk Display Pro', Arial, sans-serif" font-size="10" fill="#AFDFFF" text-anchor="middle">
-      Deno Runtime · Isolated · Type-Safe
+      Boa Runtime · Isolated · Type-Safe
     </text>
 
     <rect x="190" y="595" width="245" height="90" rx="4" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.25)" stroke-width="1"/>

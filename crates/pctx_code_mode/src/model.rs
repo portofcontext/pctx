@@ -78,8 +78,7 @@ impl<'de> Deserialize<'de> for FunctionId {
 
         if parts.len() != 2 {
             return Err(serde::de::Error::custom(format!(
-                "Expected format '<mod_name>.<fn_name>', got '{}'",
-                s
+                "Expected format '<mod_name>.<fn_name>', got '{s}'"
             )));
         }
 
@@ -111,14 +110,6 @@ pub struct FunctionDetails {
 
 // -------------- Execute --------------
 
-#[allow(clippy::doc_markdown)]
-#[derive(Debug, Default, Serialize, Deserialize, schemars::JsonSchema, ToSchema)]
-#[serde(default)]
-pub struct ExecuteBashInput {
-    /// Bash command to execute
-    pub command: String,
-}
-
 #[deprecated(note = "Use `ExecuteTypescriptInput` instead")]
 pub type ExecuteInput = ExecuteTypescriptInput;
 
@@ -138,26 +129,6 @@ pub struct ExecuteTypescriptInput {
     /// The sandbox automatically calls run() and exports the result.
     ///
     pub code: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema, ToSchema)]
-pub struct ExecuteBashOutput {
-    /// Exit code of the bash command
-    pub exit_code: i64,
-    /// Standard output of executed bash command
-    pub stdout: String,
-    /// Standard error of executed bash command
-    pub stderr: String,
-}
-
-impl Display for ExecuteBashOutput {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "Exit Code: {}\n\n# STDOUT\n{}\n\n# STDERR\n{}",
-            &self.exit_code, &self.stdout, &self.stderr
-        )
-    }
 }
 
 #[deprecated(note = "Use `ExecuteTypescriptOutput` instead")]
@@ -200,8 +171,8 @@ impl ExecuteTypescriptOutput {
             success = self.success,
             return_val = serde_json::to_string_pretty(&self.output)
                 .unwrap_or(json!(&self.output).to_string()),
-            stdout = &self.stdout,
-            stderr = &self.stderr,
+            stdout = self.stdout,
+            stderr = self.stderr,
         )
     }
 }
@@ -225,11 +196,8 @@ impl CallbackConfig {
     pub fn id(&self) -> String {
         format!(
             "{}{}",
-            self.namespace
-                .as_ref()
-                .map(|n| format!("{n}__"))
-                .unwrap_or_default(),
-            &self.name
+            self.namespace.as_ref().map_or_default(|n| format!("{n}__")),
+            self.name
         )
     }
 }

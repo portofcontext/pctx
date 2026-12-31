@@ -11,6 +11,7 @@ This project follows open source best practices. Please be respectful and constr
 ### Prerequisites
 
 - Rust
+- Go, at the version in [`.go-version`](.go-version) or newer, and git. `pctx_checker`'s build script clones the TypeScript native checker and compiles it with Go; the first build takes a few minutes, and later builds reuse the clone in `.tsgo-src/`.
 
 ### Setting Up Your Development Environment
 

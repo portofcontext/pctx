@@ -18,8 +18,6 @@ from pctx_client._websocket_client import WebSocketClient
 from pctx_client.descriptions import get_tool_description
 from pctx_client.exceptions import ConnectionError, SessionError
 from pctx_client.models import (
-    ExecuteBashInput,
-    ExecuteBashOutput,
     ExecuteTypescriptInput,
     ExecuteTypescriptOutput,
     GetFunctionDetailsInput,
@@ -316,53 +314,21 @@ class Pctx:
         tool_timeout_overrides: dict[str, int] | None = None,
     ) -> ExecuteTypescriptOutput:
         """
-        Execute TypeScript code that calls namespaced functions.
-
-        This method runs TypeScript code in a secure Deno sandbox with access to
-        all registered functions (both local tools and MCP server functions).
+        Type check and run TypeScript that calls registered functions.
 
         Args:
-            code: TypeScript code to execute. Must include an async `run()` function
-                that serves as the entry point. Functions must be called with their
-                namespace prefix (e.g., 'Weather.getCurrentWeather()').
-            tool_timeout_secs: Timeout in seconds applied to each individual tool
-                call the code makes (server default 30, max 600). This bounds one
-                call, not the execution as a whole — code making N sequential
-                calls can still run for N times this value, up to the client-wide
-                execute_timeout.
-            tool_timeout_overrides: Per-tool overrides of tool_timeout_secs, keyed
-                by tool id ("namespace__name", or "name" if there is no
-                namespace). Ids that match no registered tool are ignored.
+            code: TypeScript defining `async function run()`. Functions are called
+                with their namespace, e.g. `await Weather.getCurrentWeather(...)`.
+            tool_timeout_secs: Timeout for each tool call the code makes (server
+                default 30, max 600), not for the whole execution.
+            tool_timeout_overrides: Per-tool timeouts keyed by "namespace__name".
 
         Returns:
-            ExecuteTypescriptOutput: An object containing execution results with attributes:
-                - result: The value returned from the run() function
-                - logs: Array of console.log() outputs
-                - markdown(): Method to format output as markdown
+            ExecuteTypescriptOutput with `success`, `stdout`, `stderr` and the
+            value `run()` returned in `output`.
 
         Raises:
-            SessionError: If called before establishing a session via connect().
-            TimeoutError: If execution exceeds the configured timeout (default 30s).
-
-        Notes:
-            - Code must define an `async function run()` as the entry point
-            - Functions MUST be called as 'Namespace.functionName'
-            - Only functions from list_functions() are available
-            - No access to fetch(), fs, or other standard Node/Deno APIs
-            - Variables don't persist between execute() calls
-            - Return values are already parsed objects, not JSON strings
-
-        Example:
-            >>> async with Pctx() as pctx:
-            ...     code = '''
-            ...     async function run() {
-            ...         const result = await Weather.getCurrentWeather({ city: "NYC" });
-            ...         console.log("Temperature:", result.temp);
-            ...         return { temperature: result.temp };
-            ...     }
-            ...     '''
-            ...     output = await pctx.execute_typescript(code)
-            ...     print(output.markdown())  # Formatted results with logs
+            SessionError: If called before connect().
         """
 
         if self._session_id is None:
@@ -390,42 +356,6 @@ class Pctx:
             stacklevel=2,
         )
         return await self.execute_typescript(code, disclosure=disclosure)
-
-    async def execute_bash(self, command: str) -> ExecuteBashOutput:
-        """
-        Execute a bash command in the virtual filesystem.
-
-        The bash environment has access to the virtual filesystem populated with
-        tool definitions, README.md, and TypeScript definition files.
-
-        Args:
-            command: Bash command to execute (e.g., "ls /", "cat /README.md", "grep -r 'function' /")
-
-        Returns:
-            ExecuteBashOutput with exit code, stdout, and stderr
-
-        Raises:
-            SessionError: If not connected to a session
-
-        Example:
-            >>> async with Pctx() as pctx:
-            ...     # List files in the virtual filesystem
-            ...     output = await pctx.execute_bash("ls /")
-            ...     print(output.stdout)  # Shows README.md, index.d.ts, etc.
-            ...
-            ...     # Read the README to see available functions
-            ...     output = await pctx.execute_bash("cat /README.md")
-            ...     print(output.stdout)  # Shows available functions
-        """
-        if self._session_id is None:
-            raise SessionError(
-                "No code mode session exists, run Pctx(...).connect() before calling"
-            )
-        response = await self._client.post(
-            "/code-mode/execute-bash", json={"command": command}
-        )
-        response.raise_for_status()
-        return ExecuteBashOutput.model_validate(response.json())
 
     # ========== Registrations ==========
 
@@ -463,9 +393,7 @@ class Pctx:
             disclosure: Controls which tools are exposed and how function context is
                 provided to the model. CATALOG (default) exposes list_functions,
                 get_function_details, and execute_typescript — the agent discovers
-                and retrieves function signatures before executing. FS exposes
-                execute_bash and execute_typescript — the agent browses the virtual
-                filesystem directly.
+                and retrieves function signatures before executing.
             descriptions: Optional custom descriptions to override defaults.
 
         Requires the 'langchain' extra to be installed:
@@ -476,7 +404,6 @@ class Pctx:
 
         Examples:
             >>> tools = pctx.langchain_tools()  # default: catalog
-            >>> tools = pctx.langchain_tools(disclosure="filesystem")
             >>> tools = pctx.langchain_tools(descriptions={"execute_typescript": "Custom"})
         """
         disclosure = ToolDisclosure(disclosure)
@@ -488,12 +415,6 @@ class Pctx:
             ) from e
 
         # build all tools
-
-        @langchain_tool(
-            description=get_tool_description("execute_bash", overrides=descriptions)
-        )
-        async def execute_bash(command: str) -> str:
-            return (await self.execute_bash(command)).markdown()
 
         @langchain_tool(
             description=get_tool_description(
@@ -531,7 +452,6 @@ class Pctx:
             ).code
 
         all_tools = [
-            execute_bash,
             execute_typescript,
             list_functions,
             search_functions,
@@ -553,9 +473,7 @@ class Pctx:
             disclosure: Controls which tools are exposed and how function context is
                 provided to the model. CATALOG (default) exposes list_functions,
                 get_function_details, and execute_typescript — the agent discovers
-                and retrieves function signatures before executing. FS exposes
-                execute_bash and execute_typescript — the agent browses the virtual
-                filesystem directly.
+                and retrieves function signatures before executing.
             descriptions: Optional custom descriptions to override defaults.
 
         Requires the 'crewai' extra to be installed:
@@ -566,7 +484,6 @@ class Pctx:
 
         Examples:
             >>> tools = pctx.crewai_tools()  # default: catalog
-            >>> tools = pctx.crewai_tools(disclosure="filesystem")
             >>> tools = pctx.crewai_tools(descriptions={"execute_typescript": "Custom"})
         """
         disclosure = ToolDisclosure(disclosure)
@@ -592,16 +509,6 @@ class Pctx:
                 return asyncio.run(coro)
 
         # build all tools
-
-        class ExecuteBashTool(CrewAiBaseTool):
-            name: str = "execute_bash"
-            description: str = get_tool_description(
-                "execute_bash", overrides=descriptions
-            )
-            args_schema: type[BaseModel] = ExecuteBashInput
-
-            def _run(_self, command: str) -> str:
-                return run_async(self.execute_bash(command)).markdown()
 
         class ExecuteTypeScriptTool(CrewAiBaseTool):
             name: str = "execute_typescript"
@@ -648,7 +555,6 @@ class Pctx:
                 return run_async(self.get_function_details(functions=functions)).code
 
         all_tools = [
-            ExecuteBashTool(),
             ExecuteTypeScriptTool(),
             ListFunctionsTool(),
             SearchFunctionsTool(),
@@ -670,9 +576,7 @@ class Pctx:
             disclosure: Controls which tools are exposed and how function context is
                 provided to the model. CATALOG (default) exposes list_functions,
                 get_function_details, and execute_typescript — the agent discovers
-                and retrieves function signatures before executing. FS exposes
-                execute_bash and execute_typescript — the agent browses the virtual
-                filesystem directly.
+                and retrieves function signatures before executing.
             descriptions: Optional custom descriptions to override defaults.
 
         Requires the 'openai' extra to be installed:
@@ -683,7 +587,6 @@ class Pctx:
 
         Examples:
             >>> tools = pctx.openai_agents_tools()  # default: catalog
-            >>> tools = pctx.openai_agents_tools(disclosure="filesystem")
             >>> tools = pctx.openai_agents_tools(descriptions={"execute_typescript": "Custom"})
         """
         disclosure = ToolDisclosure(disclosure)
@@ -695,13 +598,6 @@ class Pctx:
             ) from e
 
         # build all tools
-
-        async def execute_bash(command: str) -> str:
-            return (await self.execute_bash(command)).markdown()
-
-        execute_bash.__doc__ = get_tool_description(
-            "execute_bash", overrides=descriptions
-        )
 
         async def execute_typescript(code: str) -> str:
             return (
@@ -736,7 +632,6 @@ class Pctx:
         )
 
         all_tools = [
-            function_tool(name_override="execute_bash")(execute_bash),
             function_tool(name_override="execute_typescript")(execute_typescript),
             function_tool(name_override="list_functions")(list_functions),
             function_tool(name_override="search_functions")(search_functions),
@@ -758,9 +653,7 @@ class Pctx:
             disclosure: Controls which tools are exposed and how function context is
                 provided to the model. CATALOG (default) exposes list_functions,
                 get_function_details, and execute_typescript — the agent discovers
-                and retrieves function signatures before executing. FS exposes
-                execute_bash and execute_typescript — the agent browses the virtual
-                filesystem directly.
+                and retrieves function signatures before executing.
             descriptions: Optional custom descriptions to override defaults.
 
         Requires the 'pydantic-ai' extra to be installed:
@@ -771,7 +664,6 @@ class Pctx:
 
         Examples:
             >>> tools = pctx.pydantic_ai_tools()  # default: catalog
-            >>> tools = pctx.pydantic_ai_tools(disclosure="filesystem")
             >>> tools = pctx.pydantic_ai_tools(descriptions={"execute_typescript": "Custom"})
         """
         disclosure = ToolDisclosure(disclosure)
@@ -783,9 +675,6 @@ class Pctx:
             ) from e
 
         # build all tools
-
-        async def execute_bash(command: str) -> str:
-            return (await self.execute_bash(command)).markdown()
 
         async def execute_typescript(code: str) -> str:
             return (
@@ -804,13 +693,6 @@ class Pctx:
             return (await self.get_function_details(functions)).code
 
         all_tools = [
-            PydanticAITool(
-                execute_bash,
-                name="execute_bash",
-                description=get_tool_description(
-                    "execute_bash", overrides=descriptions
-                ),
-            ),
             PydanticAITool(
                 execute_typescript,
                 name="execute_typescript",
@@ -856,9 +738,7 @@ class Pctx:
             disclosure: Controls which tools are exposed and how function context is
                 provided to the model. CATALOG (default) exposes list_functions,
                 get_function_details, and execute_typescript — the agent discovers
-                and retrieves function signatures before executing. FS exposes
-                execute_bash and execute_typescript — the agent browses the virtual
-                filesystem directly.
+                and retrieves function signatures before executing.
             descriptions: Optional custom descriptions to override defaults.
 
         Requires the 'claude' extra to be installed:
@@ -869,7 +749,6 @@ class Pctx:
 
         Examples:
             >>> tools = pctx.claude_agent_sdk_tools()  # default: catalog
-            >>> tools = pctx.claude_agent_sdk_tools(disclosure="filesystem")
             >>> tools = pctx.claude_agent_sdk_tools(descriptions={"execute_typescript": "Custom"})
         """
         disclosure = ToolDisclosure(disclosure)
@@ -884,16 +763,6 @@ class Pctx:
             return {"content": [{"type": "text", "text": val}]}
 
         # build all tools
-        @claude_tool(
-            "execute_bash",
-            get_tool_description("execute_bash", overrides=descriptions),
-            ExecuteBashInput.model_json_schema(),
-        )
-        async def execute_bash(args: dict[str, Any]) -> dict[str, Any]:
-            tool_input = ExecuteBashInput(**args)
-            bash_out = await self.execute_bash(tool_input.command)
-            return _text_content_block(bash_out.markdown())
-
         @claude_tool(
             "execute_typescript",
             get_tool_description(
@@ -941,7 +810,6 @@ class Pctx:
             )
 
         all_tools = [
-            execute_bash,
             execute_typescript,
             list_functions,
             search_functions,

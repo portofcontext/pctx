@@ -505,7 +505,8 @@ fn spawn_server_task(
             .with_http_port(port)
             .with_http_stateful(stateful_http);
 
-        tx.send(AppMessage::ServerReady(cfg, code_mode)).ok();
+        tx.send(AppMessage::ServerReady(Box::new((cfg, code_mode))))
+            .ok();
 
         if let Err(e) = pctx_mcp
             .serve_http_with_shutdown(async move {

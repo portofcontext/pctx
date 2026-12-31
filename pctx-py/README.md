@@ -140,9 +140,7 @@ All available `Pctx` code mode functions:
 
 3. **`search_functions(query, top_k)`** - Requires optional dependency `pctx-client[bm25s]`. Searches available functions using BM25s vector search to find the most relevant functions for a given query. LLMs are instructed to call this first to discover what functions are available from your registered tools and MCP servers.
 
-4. **`execute_bash(cmd)`** - Executes provided bash command in a virtual filesystem containing the generated TypeScript code. LLMs us this command to list, search, or otherwise dynamically discover the available functions, and their input/outputs.
-
-5. **`execute_typescript(code)`** - Executes TypeScript code in an isolated Deno sandbox. The code can call any namespaced functions (e.g., `Namespace.functionName()`) discovered via `list_functions()` / `execute_bash(cmd)`. Returns the execution result with stdout, stderr, and return value.
+4. **`execute_typescript(code)`** - Type checks TypeScript code and runs it in an isolated sandbox with no network, file system or imports. The code can call any namespaced functions (e.g., `Namespace.functionName()`) discovered via `list_functions()`. Returns the execution result with stdout, stderr, and return value.
 
 ### ToolDisclosure
 
@@ -155,11 +153,8 @@ from pctx_client import ToolDisclosure
 | Value                                | Tools exposed                                                                                               |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `ToolDisclosure.CATALOG` _(default)_ | `list_functions`, `get_function_details`, `execute_typescript` (+ `search_functions` if bm25s is installed) |
-| `ToolDisclosure.FS`                  | `execute_bash`, `execute_typescript`                                                                        |
 
 **`CATALOG`** is the standard discovery-first workflow: the agent lists available functions, inspects their signatures, then calls them through typed TypeScript namespaces (e.g., `await MyNamespace.myFunction({ ... })`).
-
-**`FS`** (filesystem) skips the catalog and lets the agent read tool details directly from the virtual filesystem via `execute_bash` before invoking TypeScript.
 
 ## Defining Tools
 

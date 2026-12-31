@@ -1,8 +1,6 @@
-use super::serial;
 use crate::{ExecuteOptions, execute};
 use serde_json::json;
 
-#[serial]
 #[tokio::test]
 async fn test_execute_with_mcp_client_call_tool_nonexistent_server() {
     let code = r#"

@@ -23,7 +23,7 @@ await myserver.updateItems(filtered.map((x) => ({ ...x, processed: true })));
 2. AI gets details → pctx.get_function_details(['gdrive.getSheet'])
 3. AI writes code → TypeScript using discovered functions
 4. pctx type-checks → Instant feedback (< 100ms)
-5. pctx executes → Deno sandbox if types pass
+5. pctx executes → sandbox if types pass
 6. AI gets results → stdout + return value
 ```
 
@@ -44,11 +44,10 @@ await gdrive.getSheet({ sheetId: 123 });
 
 ### Sandboxed Execution
 
-Code runs in Deno with strict limits:
+Code runs on the [Boa](https://boajs.dev) JavaScript engine with strict limits:
 
-- **10-second timeout**
-- **No filesystem/env access**
-- **Network restricted** to configured MCP hosts only
+- **120-second timeout** and a loop iteration limit
+- **No `fetch`, file system, environment, imports or subprocesses**; the only way out is calling the namespaced MCP functions
 - **Pre-authenticated** MCP clients (AI never sees credentials)
 
 ## Benefits
@@ -86,20 +85,6 @@ Three tools for dynamic discovery and execution.
 
 ```
 list_functions() → get_function_details([...]) → execute_typescript({ code })
-```
-
-### `filesystem` mode
-
-Two tools for dynamic discovery and execution. The generated TypeScript code is loaded into a virtual filesystem that
-LLMs can explore (`grep`, `find`, `cat`, `sed`, etc.) to gain the knowledge to write a script.
-
-| Tool                 | Description                                           |
-| -------------------- | ----------------------------------------------------- |
-| `execute_bash`       | Reads TypeScript tool definitions from the filesystem |
-| `execute_typescript` | Runs TypeScript code with type checking               |
-
-```
-execute_bash() → execute_typescript({ code })
 ```
 
 ### `sidecar` mode

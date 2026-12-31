@@ -34,11 +34,11 @@ impl Case {
 
         let mut cased = to_case(input);
         // allow leading & trailing underscores
-        if input.starts_with("_") && !cased.starts_with("_") {
-            cased = format!("_{cased}")
+        if input.starts_with('_') && !cased.starts_with('_') {
+            cased = format!("_{cased}");
         }
-        if input.ends_with("_") && !cased.ends_with("_") {
-            cased = format!("{cased}_")
+        if input.ends_with('_') && !cased.ends_with('_') {
+            cased = format!("{cased}_");
         }
 
         cased

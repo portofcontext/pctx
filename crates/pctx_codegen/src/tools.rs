@@ -70,13 +70,12 @@ impl ToolSet {
     pub fn pascal_namespace(&self) -> String {
         self.name
             .as_ref()
-            .map(|n| Case::Pascal.sanitize(n))
-            .unwrap_or(DEFAULT_NAMESPACE.to_string())
+            .map_or(DEFAULT_NAMESPACE.to_string(), |n| Case::Pascal.sanitize(n))
     }
 
     // ------------- Typescript-Specific Code Generation -------------
 
-    /// Returns the generated typescript declaration (`.d.ts`) code for the ToolSet
+    /// Returns the generated typescript declaration (`.d.ts`) code for the `ToolSet`
     /// as a typescript `namespace`
     pub fn ts_namespace_declaration(&self, include_types: bool) -> String {
         let fns: Vec<String> = self
@@ -88,7 +87,7 @@ impl ToolSet {
         self.ts_wrap_with_namespace(&fns.join("\n\n"))
     }
 
-    /// Returns the full generated typescript code for this ToolSet as
+    /// Returns the full generated typescript code for this `ToolSet` as
     /// a typescript `namespace`
     pub fn ts_namespace_impl(&self) -> String {
         let fns: Vec<String> = self
@@ -97,6 +96,32 @@ impl ToolSet {
             .map(|t| t.ts_fn_impl(self.name.as_deref()))
             .collect();
         self.ts_wrap_with_namespace(&fns.join("\n\n"))
+    }
+
+    /// Returns this `ToolSet`'s types for sidecar disclosure as a typescript `namespace`:
+    /// every tool's input and output types, and an `InvokeMap` of this tool set's tools.
+    ///
+    /// The `InvokeMap` sits inside the namespace so its entries resolve to this tool set's
+    /// types without qualifying them. It can't collide with a generated type: those all end
+    /// in `Input` or `Output`, nested types included.
+    pub fn ts_sidecar_namespace(&self) -> String {
+        let types: Vec<String> = self
+            .tools
+            .iter()
+            .map(Tool::types)
+            .filter(|t| !t.is_empty())
+            .collect();
+        let entries: Vec<String> = self
+            .tools
+            .iter()
+            .map(|t| t.ts_invoke_map_entry(self.name.as_deref()))
+            .collect();
+
+        self.ts_wrap_with_namespace(&format!(
+            "{types}\n\nexport type InvokeMap = {{\n{entries}\n}};",
+            types = types.join("\n\n"),
+            entries = entries.join("\n"),
+        ))
     }
 
     pub fn ts_wrap_with_namespace(&self, content: &str) -> String {
@@ -180,8 +205,8 @@ impl Tool {
     pub fn id(&self, toolset_name: Option<&str>) -> String {
         format!(
             "{}{}",
-            toolset_name.map(|n| format!("{n}__")).unwrap_or_default(),
-            &self.name
+            toolset_name.map_or_default(|n| format!("{n}__")),
+            self.name
         )
     }
 
@@ -194,18 +219,17 @@ impl Tool {
         // No output schema -> usually means not documented so output type fallback is `any`, not `void`
         self.output_type
             .as_ref()
-            .map(|o| o.type_signature.clone())
-            .unwrap_or("any".into())
+            .map_or("any".into(), |o| o.type_signature.clone())
     }
 
     /// Returns all the input and output types as a string for the Tool
     pub fn types(&self) -> String {
         let mut type_defs = String::new();
         if let Some(i) = &self.input_type {
-            type_defs = i.types.clone();
+            type_defs.clone_from(&i.types);
         }
         if let Some(o) = &self.output_type {
-            type_defs = format!("{type_defs}\n\n{}", &o.types);
+            type_defs = format!("{type_defs}\n\n{}", o.types);
         }
 
         type_defs
@@ -232,16 +256,16 @@ impl Tool {
         }
 
         let params = match &self.input_type {
-            Some(i) if i.all_optional => format!("input: {} = {{}}", &i.type_signature),
-            Some(i) => format!("input: {}", &i.type_signature),
+            Some(i) if i.all_optional => format!("input: {} = {{}}", i.type_signature),
+            Some(i) => format!("input: {}", i.type_signature),
             None => String::default(),
         };
 
         format!(
             "{types}{docstring}\nexport async function {fn_name}({params}): Promise<{output}>",
             docstring = ts_generate_docstring(&docstring_content),
-            fn_name = &self.fn_name,
-            output = &self.output_signature(),
+            fn_name = self.fn_name,
+            output = self.output_signature(),
         )
     }
 
@@ -252,8 +276,7 @@ impl Tool {
         let arguments = self
             .input_schema
             .as_ref()
-            .map(|_| "arguments: input,".to_string())
-            .unwrap_or_default();
+            .map_or_default(|_| "arguments: input,".to_string());
 
         format!(
             "{fn_sig} {{
@@ -268,7 +291,7 @@ impl Tool {
     /// meant to be wrapped by `type InvokeMap { ...entries } `
     pub fn ts_invoke_map_entry(&self, toolset_name: Option<&str>) -> String {
         let args = match &self.input_type {
-            Some(i) if i.all_optional => format!("{} | undefined", &i.type_signature),
+            Some(i) if i.all_optional => format!("{} | undefined", i.type_signature),
             Some(i) => i.type_signature.clone(),
             None => "any | undefined".to_string(),
         };

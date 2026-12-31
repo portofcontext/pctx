@@ -146,7 +146,7 @@ pub struct PctxMcpServer {
 impl PctxMcpServer {
     pub fn new(cfg: &pctx_code_mode::config::Config, code_mode: pctx_code_mode::CodeMode) -> Self {
         Self {
-            service: PctxMcpService::new(&cfg, code_mode),
+            service: PctxMcpService::new(cfg, code_mode),
             banner: true,
             host: "127.0.0.1".into(),
             port: 8080,
@@ -155,26 +155,31 @@ impl PctxMcpServer {
         }
     }
 
+    #[must_use]
     pub fn with_banner(mut self, banner: bool) -> Self {
         self.banner = banner;
         self
     }
 
+    #[must_use]
     pub fn with_http_host(mut self, host: &str) -> Self {
         self.host = host.into();
         self
     }
 
+    #[must_use]
     pub fn with_http_port(mut self, port: u16) -> Self {
         self.port = port;
         self
     }
 
+    #[must_use]
     pub fn with_http_stateful(mut self, stateful: bool) -> Self {
         self.stateful_mode = stateful;
         self
     }
 
+    #[must_use]
     pub fn with_stdio(mut self, stdio: bool) -> Self {
         let global_session = if stdio {
             Some(uuid::Uuid::new_v4())
@@ -281,7 +286,7 @@ impl PctxMcpServer {
                 )),
         );
         let tcp_listener =
-            tokio::net::TcpListener::bind(format!("{}:{}", &self.host, self.port)).await?;
+            tokio::net::TcpListener::bind(format!("{}:{}", self.host, self.port)).await?;
 
         let _ = axum::serve(tcp_listener, router)
             .with_graceful_shutdown(shutdown_signal)
@@ -344,7 +349,7 @@ impl PctxMcpServer {
             .max()
             .unwrap_or(0);
         let min_term_width = logo_max_length + 4; // account for padding
-        let term_width = terminal_size().map(|(w, _)| w.0).unwrap_or_default() as usize;
+        let term_width = terminal_size().map_or_default(|(w, _)| w.0) as usize;
 
         if term_width < min_term_width {
             return None;
@@ -398,8 +403,7 @@ impl PctxMcpServer {
                     .code_mode
                     .tool_sets()
                     .first()
-                    .map(tool_record)
-                    .unwrap_or_default(),
+                    .map_or_default(tool_record),
             ]);
             for s in &self.service.code_mode.tool_sets()[1..] {
                 builder.push_record(["", &tool_record(s)]);
